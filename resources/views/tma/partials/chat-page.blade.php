@@ -381,8 +381,12 @@
                                                 <template x-for="att in m.attachments.filter(a => a.is_audio)" :key="att.id">
                                                     <div x-data="{
                                                             playing: false,
+                                                            loadingAudio: false,
+                                                            blobUrl: null,
                                                             current: 0,
                                                             duration: 0,
+                                                            speed: 1,
+                                                            speeds: [1, 1.5, 2, 0.5],
                                                             bars: [35, 65, 45, 85, 55, 95, 70, 40, 80, 60, 90, 50, 75, 45, 85, 65, 40, 70, 50, 35],
                                                             fmt(s) {
                                                                 if (!isFinite(s) || s <= 0) return '0:00';
@@ -390,17 +394,53 @@
                                                                 const sec = Math.floor(s % 60);
                                                                 return m + ':' + String(sec).padStart(2, '0');
                                                             },
-                                                            toggle() {
+                                                            cycleSpeed() {
+                                                                const idx = this.speeds.indexOf(this.speed);
+                                                                this.speed = this.speeds[(idx + 1) % this.speeds.length];
+                                                                if (this.$refs.audio) this.$refs.audio.playbackRate = this.speed;
+                                                            },
+                                                            async toggle(srcUrl) {
                                                                 const a = this.$refs.audio;
-                                                                if (!a) return;
+                                                                if (!a || this.loadingAudio) return;
                                                                 if (this.playing) {
                                                                     a.pause();
-                                                                } else {
-                                                                    document.querySelectorAll('audio').forEach(el => {
-                                                                        if (el !== a && !el.paused) el.pause();
-                                                                    });
-                                                                    a.play().catch(() => {});
+                                                                    return;
                                                                 }
+                                                                document.querySelectorAll('audio').forEach(el => {
+                                                                    if (el !== a && !el.paused) el.pause();
+                                                                });
+                                                                if (!this.blobUrl) {
+                                                                    this.loadingAudio = true;
+                                                                    try {
+                                                                        const res = await fetch(srcUrl, { credentials: 'same-origin' });
+                                                                        const blob = await res.blob();
+                                                                        this.blobUrl = URL.createObjectURL(blob);
+                                                                        try {
+                                                                            const AC = window.AudioContext || window.webkitAudioContext;
+                                                                            if (AC) {
+                                                                                const ctx = new AC();
+                                                                                const decoded = await ctx.decodeAudioData(await blob.slice(0).arrayBuffer());
+                                                                                if (decoded && isFinite(decoded.duration) && decoded.duration > 0) {
+                                                                                    this.duration = decoded.duration;
+                                                                                }
+                                                                                ctx.close().catch(() => {});
+                                                                            }
+                                                                        } catch (e) {}
+                                                                        a.src = this.blobUrl;
+                                                                        a.load();
+                                                                        await new Promise(resolve => {
+                                                                            const done = () => { a.removeEventListener('canplaythrough', done); resolve(); };
+                                                                            a.addEventListener('canplaythrough', done, { once: true });
+                                                                            setTimeout(done, 1200);
+                                                                        });
+                                                                    } catch (e) {
+                                                                        this.loadingAudio = false;
+                                                                        return;
+                                                                    }
+                                                                    this.loadingAudio = false;
+                                                                }
+                                                                a.playbackRate = this.speed;
+                                                                a.play().catch(() => {});
                                                             },
                                                             seek(e) {
                                                                 const a = this.$refs.audio;
@@ -412,17 +452,18 @@
                                                         }"
                                                         class="flex items-center space-x-2.5 px-3 py-2.5 rounded-2xl rounded-tr-xs text-white shadow-sm"
                                                         style="background: linear-gradient(135deg, #0084ff 0%, #0066f6 100%); box-shadow: 0 2px 8px -1px rgba(0, 132, 255, 0.35);">
-                                                        <audio x-ref="audio" preload="metadata" :src="att.preview_url"
-                                                               @loadedmetadata="duration = $refs.audio.duration || 0"
-                                                               @durationchange="duration = $refs.audio.duration || 0"
+                                                        <audio x-ref="audio" preload="none"
+                                                               @loadedmetadata="if (isFinite($refs.audio.duration) && $refs.audio.duration > 0) duration = $refs.audio.duration"
+                                                               @durationchange="if (isFinite($refs.audio.duration) && $refs.audio.duration > 0) duration = $refs.audio.duration"
                                                                @timeupdate="current = $refs.audio.currentTime || 0"
                                                                @play="playing = true"
                                                                @pause="playing = false"
                                                                @ended="playing = false; current = 0"></audio>
-                                                        <button type="button" @click="toggle()"
+                                                        <button type="button" @click="toggle(att.preview_url)"
                                                                 class="w-9 h-9 rounded-full bg-white text-blue-600 flex items-center justify-center shrink-0 shadow-xs active:scale-95 transition cursor-pointer">
-                                                            <svg x-show="!playing" class="w-4 h-4 ml-0.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-                                                            <svg x-show="playing" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" x-cloak><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                                                            <span x-show="loadingAudio" class="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" x-cloak></span>
+                                                            <svg x-show="!loadingAudio && !playing" class="w-4 h-4 ml-0.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                                                            <svg x-show="!loadingAudio && playing" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" x-cloak><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
                                                         </button>
                                                         <div class="flex-1 min-w-0 space-y-1">
                                                             <div @click="seek($event)" class="flex items-center justify-between gap-[2px] h-6 cursor-pointer select-none">
@@ -433,8 +474,10 @@
                                                                 </template>
                                                             </div>
                                                             <div class="flex items-center justify-between text-[10px] font-mono text-white/85">
-                                                                <span x-text="playing || current > 0 ? fmt(current) + (isFinite(duration) && duration > 0 ? ' / ' + fmt(duration) : '') : (isFinite(duration) && duration > 0 ? fmt(duration) : '🎤 Voice')"></span>
-                                                                <span x-text="att.file_size"></span>
+                                                                <span x-text="loadingAudio ? 'Loading...' : (playing || current > 0 ? fmt(current) + (isFinite(duration) && duration > 0 ? ' / ' + fmt(duration) : '') : (isFinite(duration) && duration > 0 ? fmt(duration) : '🎤 Voice'))"></span>
+                                                                <button type="button" @click="cycleSpeed()"
+                                                                        class="px-1.5 py-0.2 rounded-full bg-white/20 hover:bg-white/30 text-[9px] font-bold text-white transition cursor-pointer"
+                                                                        x-text="speed + 'x'">1x</button>
                                                             </div>
                                                         </div>
                                                     </div>
@@ -546,8 +589,12 @@
                                                     <template x-for="att in m.attachments.filter(a => a.is_audio)" :key="att.id">
                                                         <div x-data="{
                                                                 playing: false,
+                                                                loadingAudio: false,
+                                                                blobUrl: null,
                                                                 current: 0,
                                                                 duration: 0,
+                                                                speed: 1,
+                                                                speeds: [1, 1.5, 2, 0.5],
                                                                 bars: [35, 65, 45, 85, 55, 95, 70, 40, 80, 60, 90, 50, 75, 45, 85, 65, 40, 70, 50, 35],
                                                                 fmt(s) {
                                                                     if (!isFinite(s) || s <= 0) return '0:00';
@@ -555,17 +602,53 @@
                                                                     const sec = Math.floor(s % 60);
                                                                     return m + ':' + String(sec).padStart(2, '0');
                                                                 },
-                                                                toggle() {
+                                                                cycleSpeed() {
+                                                                    const idx = this.speeds.indexOf(this.speed);
+                                                                    this.speed = this.speeds[(idx + 1) % this.speeds.length];
+                                                                    if (this.$refs.audio) this.$refs.audio.playbackRate = this.speed;
+                                                                },
+                                                                async toggle(srcUrl) {
                                                                     const a = this.$refs.audio;
-                                                                    if (!a) return;
+                                                                    if (!a || this.loadingAudio) return;
                                                                     if (this.playing) {
                                                                         a.pause();
-                                                                    } else {
-                                                                        document.querySelectorAll('audio').forEach(el => {
-                                                                            if (el !== a && !el.paused) el.pause();
-                                                                        });
-                                                                        a.play().catch(() => {});
+                                                                        return;
                                                                     }
+                                                                    document.querySelectorAll('audio').forEach(el => {
+                                                                        if (el !== a && !el.paused) el.pause();
+                                                                    });
+                                                                    if (!this.blobUrl) {
+                                                                        this.loadingAudio = true;
+                                                                        try {
+                                                                            const res = await fetch(srcUrl, { credentials: 'same-origin' });
+                                                                            const blob = await res.blob();
+                                                                            this.blobUrl = URL.createObjectURL(blob);
+                                                                            try {
+                                                                                const AC = window.AudioContext || window.webkitAudioContext;
+                                                                                if (AC) {
+                                                                                    const ctx = new AC();
+                                                                                    const decoded = await ctx.decodeAudioData(await blob.slice(0).arrayBuffer());
+                                                                                    if (decoded && isFinite(decoded.duration) && decoded.duration > 0) {
+                                                                                        this.duration = decoded.duration;
+                                                                                    }
+                                                                                    ctx.close().catch(() => {});
+                                                                                }
+                                                                            } catch (e) {}
+                                                                            a.src = this.blobUrl;
+                                                                            a.load();
+                                                                            await new Promise(resolve => {
+                                                                                const done = () => { a.removeEventListener('canplaythrough', done); resolve(); };
+                                                                                a.addEventListener('canplaythrough', done, { once: true });
+                                                                                setTimeout(done, 1200);
+                                                                            });
+                                                                        } catch (e) {
+                                                                            this.loadingAudio = false;
+                                                                            return;
+                                                                        }
+                                                                        this.loadingAudio = false;
+                                                                    }
+                                                                    a.playbackRate = this.speed;
+                                                                    a.play().catch(() => {});
                                                                 },
                                                                 seek(e) {
                                                                     const a = this.$refs.audio;
@@ -576,17 +659,18 @@
                                                                 }
                                                             }"
                                                             class="flex items-center space-x-2.5 px-3 py-2.5 rounded-2xl rounded-tl-xs bg-white border border-slate-200/90 shadow-xs">
-                                                            <audio x-ref="audio" preload="metadata" :src="att.preview_url"
-                                                                   @loadedmetadata="duration = $refs.audio.duration || 0"
-                                                                   @durationchange="duration = $refs.audio.duration || 0"
+                                                            <audio x-ref="audio" preload="none"
+                                                                   @loadedmetadata="if (isFinite($refs.audio.duration) && $refs.audio.duration > 0) duration = $refs.audio.duration"
+                                                                   @durationchange="if (isFinite($refs.audio.duration) && $refs.audio.duration > 0) duration = $refs.audio.duration"
                                                                    @timeupdate="current = $refs.audio.currentTime || 0"
                                                                    @play="playing = true"
                                                                    @pause="playing = false"
                                                                    @ended="playing = false; current = 0"></audio>
-                                                            <button type="button" @click="toggle()"
+                                                            <button type="button" @click="toggle(att.preview_url)"
                                                                     class="w-9 h-9 rounded-full bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs active:scale-95 transition cursor-pointer">
-                                                                <svg x-show="!playing" class="w-4 h-4 ml-0.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-                                                                <svg x-show="playing" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" x-cloak><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                                                                <span x-show="loadingAudio" class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" x-cloak></span>
+                                                                <svg x-show="!loadingAudio && !playing" class="w-4 h-4 ml-0.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                                                                <svg x-show="!loadingAudio && playing" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" x-cloak><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
                                                             </button>
                                                             <div class="flex-1 min-w-0 space-y-1">
                                                                 <div @click="seek($event)" class="flex items-center justify-between gap-[2px] h-6 cursor-pointer select-none">
@@ -597,8 +681,10 @@
                                                                     </template>
                                                                 </div>
                                                                 <div class="flex items-center justify-between text-[10px] font-mono text-slate-400">
-                                                                    <span x-text="playing || current > 0 ? fmt(current) + (isFinite(duration) && duration > 0 ? ' / ' + fmt(duration) : '') : (isFinite(duration) && duration > 0 ? fmt(duration) : '🎤 Voice')"></span>
-                                                                    <span x-text="att.file_size"></span>
+                                                                    <span x-text="loadingAudio ? 'Loading...' : (playing || current > 0 ? fmt(current) + (isFinite(duration) && duration > 0 ? ' / ' + fmt(duration) : '') : (isFinite(duration) && duration > 0 ? fmt(duration) : '🎤 Voice'))"></span>
+                                                                    <button type="button" @click="cycleSpeed()"
+                                                                            class="px-1.5 py-0.2 rounded-full bg-slate-100 hover:bg-slate-200 text-[9px] font-bold text-slate-600 transition cursor-pointer"
+                                                                            x-text="speed + 'x'">1x</button>
                                                                 </div>
                                                             </div>
                                                         </div>
