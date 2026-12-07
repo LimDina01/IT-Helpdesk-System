@@ -39,7 +39,7 @@ class TmaRequesterPortalTest extends TestCase
         $response->assertSee('requestFullscreen()', false);
         $response->assertSee('tma-safe-header', false);
         $response->assertSee('tma-safe-bottom', false);
-        $response->assertSee('overscroll-behavior-y: none', false);
+        $response->assertSee('overscroll-behavior-y: contain', false);
     }
 
     public function test_telegram_auth_service_validates_authentic_init_data(): void

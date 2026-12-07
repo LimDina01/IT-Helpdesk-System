@@ -1,6 +1,13 @@
 <div id="chatPanel"
      x-data="{
          showJumpToBottom: false,
+         isRecording: false,
+         recordingSeconds: 0,
+         recordingError: '',
+         mediaRecorder: null,
+         audioChunks: [],
+         recordingStream: null,
+         recordingTimer: null,
          scrollToBottom() {
              this.$nextTick(() => {
                  const el = this.$refs.chatStream;
@@ -25,6 +32,91 @@
                      @this.upload('attachments', file);
                  }
              }
+         },
+         formatRecTime(sec) {
+             const m = Math.floor(sec / 60);
+             const s = sec % 60;
+             return m + ':' + String(s).padStart(2, '0');
+         },
+         pickAudioMime() {
+             if (typeof MediaRecorder === 'undefined') return '';
+             const types = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/ogg'];
+             for (const t of types) {
+                 if (typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(t)) return t;
+             }
+             return '';
+         },
+         async startVoiceRecording() {
+             this.recordingError = '';
+             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+                 this.recordingError = 'Voice recording is not supported in this browser (HTTPS required).';
+                 return;
+             }
+             try {
+                 const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                 this.recordingStream = stream;
+                 const mime = this.pickAudioMime();
+                 const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+                 this.audioChunks = [];
+                 recorder.ondataavailable = (e) => {
+                     if (e.data && e.data.size > 0) this.audioChunks.push(e.data);
+                 };
+                 recorder.start(250);
+                 this.mediaRecorder = recorder;
+                 this.isRecording = true;
+                 this.recordingSeconds = 0;
+                 clearInterval(this.recordingTimer);
+                 this.recordingTimer = setInterval(() => {
+                     this.recordingSeconds++;
+                     if (this.recordingSeconds >= 180) this.sendVoiceRecording();
+                 }, 1000);
+             } catch (err) {
+                 this.recordingError = 'Microphone permission denied or unavailable.';
+             }
+         },
+         cleanupRecording() {
+             clearInterval(this.recordingTimer);
+             this.recordingTimer = null;
+             if (this.recordingStream) {
+                 this.recordingStream.getTracks().forEach(t => t.stop());
+                 this.recordingStream = null;
+             }
+             this.mediaRecorder = null;
+             this.isRecording = false;
+             this.recordingSeconds = 0;
+         },
+         cancelVoiceRecording() {
+             try {
+                 if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
+                     this.mediaRecorder.onstop = null;
+                     this.mediaRecorder.stop();
+                 }
+             } catch (e) {}
+             this.audioChunks = [];
+             this.cleanupRecording();
+         },
+         sendVoiceRecording() {
+             if (!this.mediaRecorder || this.mediaRecorder.state === 'inactive') {
+                 this.cleanupRecording();
+                 return;
+             }
+             const rec = this.mediaRecorder;
+             const rawMime = rec.mimeType || 'audio/webm';
+             const baseMime = rawMime.split(';')[0] || 'audio/webm';
+             const ext = baseMime.includes('mp4') ? 'm4a' : (baseMime.includes('ogg') ? 'ogg' : 'webm');
+             rec.onstop = () => {
+                 const blob = new Blob(this.audioChunks, { type: baseMime });
+                 this.audioChunks = [];
+                 this.cleanupRecording();
+                 if (blob.size < 200) return;
+                 const file = new File([blob], 'voice_' + Date.now() + '.' + ext, { type: baseMime });
+                 @this.upload('attachments', file, () => {
+                     $wire.sendMessage();
+                 }, () => {
+                     this.recordingError = 'Failed to upload voice message.';
+                 });
+             };
+             rec.stop();
          }
      }"
      x-init="scrollToBottom()"
@@ -129,10 +221,11 @@
                                 <p class="text-xs text-amber-950 font-medium leading-relaxed whitespace-pre-wrap">{{ $msg->body }}</p>
                             @endif
 
-                            <!-- Photo Attachments -->
+                            <!-- Photo & Audio Attachments -->
                             @php
                                 $images = $msg->attachments->filter(fn($a) => str_starts_with($a->mime_type, 'image/'));
-                                $nonImages = $msg->attachments->filter(fn($a) => !str_starts_with($a->mime_type, 'image/'));
+                                $audios = $msg->attachments->filter(fn($a) => str_starts_with($a->mime_type, 'audio/'));
+                                $nonImages = $msg->attachments->filter(fn($a) => !str_starts_with($a->mime_type, 'image/') && !str_starts_with($a->mime_type, 'audio/'));
                             @endphp
 
                             @if($images->isNotEmpty())
@@ -144,6 +237,65 @@
                                                 <img src="{{ route('portal.attachments.download', ['ticket' => $ticket->id, 'attachment' => $att->id, 'preview' => 1]) }}" alt="{{ $att->original_filename }}" loading="lazy" class="w-full max-h-72 object-cover block">
                                                 <div class="absolute top-2 right-2 px-1.5 py-0.5 rounded-md bg-black/45 backdrop-blur-xs text-[9px] font-bold text-white tracking-wider uppercase select-none shadow-xs">HD</div>
                                                 <div class="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-black/50 backdrop-blur-xs text-[10px] text-white/90 font-mono select-none">
+                                                    <span>{{ $att->formatted_size }}</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
+
+                            <!-- Voice Messages (Messenger/Telegram Live Inline Player) -->
+                            @if($audios->isNotEmpty())
+                                <div class="space-y-1.5 pt-1 max-w-xs">
+                                    @foreach($audios as $att)
+                                        <div x-data="{
+                                                playing: false,
+                                                current: 0,
+                                                duration: 0,
+                                                bars: [35, 65, 45, 85, 55, 95, 70, 40, 80, 60, 90, 50, 75, 45, 85, 65, 40, 70, 50, 35],
+                                                fmt(s) {
+                                                    if (!isFinite(s) || s <= 0) return '0:00';
+                                                    const m = Math.floor(s / 60);
+                                                    const sec = Math.floor(s % 60);
+                                                    return m + ':' + String(sec).padStart(2, '0');
+                                                },
+                                                toggle() {
+                                                    const a = this.$refs.audio;
+                                                    if (!a) return;
+                                                    if (this.playing) { a.pause(); } else { a.play().catch(() => {}); }
+                                                },
+                                                seek(e) {
+                                                    const a = this.$refs.audio;
+                                                    if (!a || !isFinite(this.duration) || this.duration <= 0) return;
+                                                    const rect = e.currentTarget.getBoundingClientRect();
+                                                    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                                                    a.currentTime = ratio * this.duration;
+                                                }
+                                            }"
+                                            class="flex items-center space-x-2.5 px-3 py-2 rounded-xl bg-amber-100/90 border border-amber-300 shadow-2xs">
+                                            <audio x-ref="audio" preload="metadata" src="{{ route('portal.attachments.download', ['ticket' => $ticket->id, 'attachment' => $att->id, 'preview' => 1]) }}"
+                                                   @loadedmetadata="duration = $refs.audio.duration || 0"
+                                                   @durationchange="duration = $refs.audio.duration || 0"
+                                                   @timeupdate="current = $refs.audio.currentTime || 0"
+                                                   @play="playing = true"
+                                                   @pause="playing = false"
+                                                   @ended="playing = false; current = 0"></audio>
+                                            <button type="button" @click="toggle()"
+                                                    class="w-8 h-8 rounded-full bg-amber-600 text-white flex items-center justify-center shrink-0 shadow-xs active:scale-95 transition cursor-pointer">
+                                                <svg x-show="!playing" class="w-3.5 h-3.5 ml-0.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                                                <svg x-show="playing" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" x-cloak><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                                            </button>
+                                            <div class="flex-1 min-w-0 space-y-1">
+                                                <div @click="seek($event)" class="flex items-center justify-between gap-[2px] h-5 cursor-pointer select-none">
+                                                    <template x-for="(h, bi) in bars" :key="bi">
+                                                        <span class="w-1 rounded-full transition-colors duration-150"
+                                                              :style="'height:' + Math.round(h * 0.2) + 'px'"
+                                                              :class="(duration > 0 && (bi / bars.length) <= (current / duration)) ? 'bg-amber-700' : 'bg-amber-400/60'"></span>
+                                                    </template>
+                                                </div>
+                                                <div class="flex items-center justify-between text-[10px] font-mono text-amber-800">
+                                                    <span x-text="playing || current > 0 ? fmt(current) + (isFinite(duration) && duration > 0 ? ' / ' + fmt(duration) : '') : (isFinite(duration) && duration > 0 ? fmt(duration) : '🎤 Voice Note')"></span>
                                                     <span>{{ $att->formatted_size }}</span>
                                                 </div>
                                             </div>
@@ -188,7 +340,8 @@
 
                         @php
                             $images = $msg->attachments->filter(fn($a) => str_starts_with($a->mime_type, 'image/'));
-                            $nonImages = $msg->attachments->filter(fn($a) => !str_starts_with($a->mime_type, 'image/'));
+                            $audios = $msg->attachments->filter(fn($a) => str_starts_with($a->mime_type, 'audio/'));
+                            $nonImages = $msg->attachments->filter(fn($a) => !str_starts_with($a->mime_type, 'image/') && !str_starts_with($a->mime_type, 'audio/'));
                         @endphp
 
                         <!-- Photos -->
@@ -201,6 +354,67 @@
                                             <img src="{{ route('portal.attachments.download', ['ticket' => $ticket->id, 'attachment' => $att->id, 'preview' => 1]) }}" alt="{{ $att->original_filename }}" loading="lazy" class="w-full max-h-80 object-cover block">
                                             <div class="absolute top-2 right-2 px-1.5 py-0.5 rounded-md bg-black/45 backdrop-blur-xs text-[9px] font-bold text-white tracking-wider uppercase select-none shadow-xs">HD</div>
                                             <div class="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-black/50 backdrop-blur-xs text-[10px] text-white/90 font-mono select-none">
+                                                <span>{{ $att->formatted_size }}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
+                        @endif
+
+                        <!-- Voice Messages (Messenger/Telegram Live Inline Player) -->
+                        @if($audios->isNotEmpty())
+                            <div class="space-y-1.5 w-full max-w-[270px] sm:max-w-[300px]">
+                                @foreach($audios as $att)
+                                    <div x-data="{
+                                            playing: false,
+                                            current: 0,
+                                            duration: 0,
+                                            bars: [35, 65, 45, 85, 55, 95, 70, 40, 80, 60, 90, 50, 75, 45, 85, 65, 40, 70, 50, 35],
+                                            fmt(s) {
+                                                if (!isFinite(s) || s <= 0) return '0:00';
+                                                const m = Math.floor(s / 60);
+                                                const sec = Math.floor(s % 60);
+                                                return m + ':' + String(sec).padStart(2, '0');
+                                            },
+                                            toggle() {
+                                                const a = this.$refs.audio;
+                                                if (!a) return;
+                                                if (this.playing) { a.pause(); } else { a.play().catch(() => {}); }
+                                            },
+                                            seek(e) {
+                                                const a = this.$refs.audio;
+                                                if (!a || !isFinite(this.duration) || this.duration <= 0) return;
+                                                const rect = e.currentTarget.getBoundingClientRect();
+                                                const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                                                a.currentTime = ratio * this.duration;
+                                            }
+                                        }"
+                                        aria-label="Voice Message"
+                                        class="flex items-center space-x-2.5 px-3 py-2.5 rounded-2xl rounded-tr-xs text-white shadow-sm"
+                                        style="background: linear-gradient(135deg, #0084ff 0%, #0066f6 100%); box-shadow: 0 2px 8px -1px rgba(0, 132, 255, 0.35);">
+                                        <audio x-ref="audio" preload="metadata" src="{{ route('portal.attachments.download', ['ticket' => $ticket->id, 'attachment' => $att->id, 'preview' => 1]) }}"
+                                               @loadedmetadata="duration = $refs.audio.duration || 0"
+                                               @durationchange="duration = $refs.audio.duration || 0"
+                                               @timeupdate="current = $refs.audio.currentTime || 0"
+                                               @play="playing = true"
+                                               @pause="playing = false"
+                                               @ended="playing = false; current = 0"></audio>
+                                        <button type="button" @click="toggle()"
+                                                class="w-9 h-9 rounded-full bg-white text-blue-600 flex items-center justify-center shrink-0 shadow-xs active:scale-95 transition cursor-pointer">
+                                            <svg x-show="!playing" class="w-4 h-4 ml-0.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                                            <svg x-show="playing" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" x-cloak><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                                        </button>
+                                        <div class="flex-1 min-w-0 space-y-1">
+                                            <div @click="seek($event)" class="flex items-center justify-between gap-[2px] h-6 cursor-pointer select-none">
+                                                <template x-for="(h, bi) in bars" :key="bi">
+                                                    <span class="w-1 rounded-full transition-colors duration-150"
+                                                          :style="'height:' + Math.round(h * 0.22) + 'px'"
+                                                          :class="(duration > 0 && (bi / bars.length) <= (current / duration)) ? 'bg-white' : 'bg-white/40'"></span>
+                                                </template>
+                                            </div>
+                                            <div class="flex items-center justify-between text-[10px] font-mono text-white/85">
+                                                <span x-text="playing || current > 0 ? fmt(current) + (isFinite(duration) && duration > 0 ? ' / ' + fmt(duration) : '') : (isFinite(duration) && duration > 0 ? fmt(duration) : '🎤 Voice Message')"></span>
                                                 <span>{{ $att->formatted_size }}</span>
                                             </div>
                                         </div>
@@ -253,7 +467,8 @@
 
                             @php
                                 $images = $msg->attachments->filter(fn($a) => str_starts_with($a->mime_type, 'image/'));
-                                $nonImages = $msg->attachments->filter(fn($a) => !str_starts_with($a->mime_type, 'image/'));
+                                $audios = $msg->attachments->filter(fn($a) => str_starts_with($a->mime_type, 'audio/'));
+                                $nonImages = $msg->attachments->filter(fn($a) => !str_starts_with($a->mime_type, 'image/') && !str_starts_with($a->mime_type, 'audio/'));
                             @endphp
 
                             <!-- Photos -->
@@ -266,6 +481,66 @@
                                                 <img src="{{ route('portal.attachments.download', ['ticket' => $ticket->id, 'attachment' => $att->id, 'preview' => 1]) }}" alt="{{ $att->original_filename }}" loading="lazy" class="w-full max-h-80 object-cover block">
                                                 <div class="absolute top-2 right-2 px-1.5 py-0.5 rounded-md bg-black/45 backdrop-blur-xs text-[9px] font-bold text-white tracking-wider uppercase select-none shadow-xs">HD</div>
                                                 <div class="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-black/50 backdrop-blur-xs text-[10px] text-white/90 font-mono select-none">
+                                                    <span>{{ $att->formatted_size }}</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
+
+                            <!-- Voice Messages (Messenger/Telegram Live Inline Player) -->
+                            @if($audios->isNotEmpty())
+                                <div class="space-y-1.5 w-full max-w-[270px] sm:max-w-[300px]">
+                                    @foreach($audios as $att)
+                                        <div x-data="{
+                                                playing: false,
+                                                current: 0,
+                                                duration: 0,
+                                                bars: [35, 65, 45, 85, 55, 95, 70, 40, 80, 60, 90, 50, 75, 45, 85, 65, 40, 70, 50, 35],
+                                                fmt(s) {
+                                                    if (!isFinite(s) || s <= 0) return '0:00';
+                                                    const m = Math.floor(s / 60);
+                                                    const sec = Math.floor(s % 60);
+                                                    return m + ':' + String(sec).padStart(2, '0');
+                                                },
+                                                toggle() {
+                                                    const a = this.$refs.audio;
+                                                    if (!a) return;
+                                                    if (this.playing) { a.pause(); } else { a.play().catch(() => {}); }
+                                                },
+                                                seek(e) {
+                                                    const a = this.$refs.audio;
+                                                    if (!a || !isFinite(this.duration) || this.duration <= 0) return;
+                                                    const rect = e.currentTarget.getBoundingClientRect();
+                                                    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                                                    a.currentTime = ratio * this.duration;
+                                                }
+                                            }"
+                                            aria-label="Voice Message"
+                                            class="flex items-center space-x-2.5 px-3 py-2.5 rounded-2xl rounded-tl-xs bg-white border border-slate-200/90 shadow-xs">
+                                            <audio x-ref="audio" preload="metadata" src="{{ route('portal.attachments.download', ['ticket' => $ticket->id, 'attachment' => $att->id, 'preview' => 1]) }}"
+                                                   @loadedmetadata="duration = $refs.audio.duration || 0"
+                                                   @durationchange="duration = $refs.audio.duration || 0"
+                                                   @timeupdate="current = $refs.audio.currentTime || 0"
+                                                   @play="playing = true"
+                                                   @pause="playing = false"
+                                                   @ended="playing = false; current = 0"></audio>
+                                            <button type="button" @click="toggle()"
+                                                    class="w-9 h-9 rounded-full bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs active:scale-95 transition cursor-pointer">
+                                                <svg x-show="!playing" class="w-4 h-4 ml-0.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                                                <svg x-show="playing" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" x-cloak><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                                            </button>
+                                            <div class="flex-1 min-w-0 space-y-1">
+                                                <div @click="seek($event)" class="flex items-center justify-between gap-[2px] h-6 cursor-pointer select-none">
+                                                    <template x-for="(h, bi) in bars" :key="bi">
+                                                        <span class="w-1 rounded-full transition-colors duration-150"
+                                                              :style="'height:' + Math.round(h * 0.22) + 'px'"
+                                                              :class="(duration > 0 && (bi / bars.length) <= (current / duration)) ? 'bg-blue-600' : 'bg-slate-300'"></span>
+                                                    </template>
+                                                </div>
+                                                <div class="flex items-center justify-between text-[10px] font-mono text-slate-400">
+                                                    <span x-text="playing || current > 0 ? fmt(current) + (isFinite(duration) && duration > 0 ? ' / ' + fmt(duration) : '') : (isFinite(duration) && duration > 0 ? fmt(duration) : '🎤 Voice Message')"></span>
                                                     <span>{{ $att->formatted_size }}</span>
                                                 </div>
                                             </div>
@@ -374,14 +649,38 @@
                 <span>Uploading file(s)...</span>
             </div>
 
+            <div x-show="recordingError" class="text-xs text-rose-500 font-semibold" x-text="recordingError" x-cloak></div>
+
+            <!-- Voice Recording Bar -->
+            <div x-show="isRecording" class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-rose-50 border border-rose-200" x-cloak>
+                <div class="flex items-center space-x-2 text-xs font-bold text-rose-700">
+                    <span class="w-2.5 h-2.5 rounded-full bg-rose-600 animate-pulse"></span>
+                    <span>Recording voice...</span>
+                    <span class="font-mono text-rose-900" x-text="formatRecTime(recordingSeconds)">0:00</span>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <button type="button" @click="cancelVoiceRecording()" class="px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-rose-100 rounded-lg transition cursor-pointer">
+                        ✕ Cancel
+                    </button>
+                    <button type="button" @click="sendVoiceRecording()" class="px-3.5 py-1.5 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-xs transition cursor-pointer">
+                        ➤ Send Voice
+                    </button>
+                </div>
+            </div>
+
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <div class="flex items-center space-x-2">
-                    <input type="file" wire:model="attachments" id="ticketChatFileInput" multiple accept="image/*,application/pdf" class="hidden">
+                    <input type="file" wire:model="attachments" id="ticketChatFileInput" multiple accept="image/*,application/pdf,audio/*" class="hidden">
                     <label for="ticketChatFileInput"
                            class="cursor-pointer inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition shadow-2xs">
                         <span>📎</span>
                         <span>Attach Files</span>
                     </label>
+                    <button type="button" x-show="!isRecording" @click="startVoiceRecording()"
+                            class="cursor-pointer inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition shadow-2xs">
+                        <span>🎤</span>
+                        <span>Voice</span>
+                    </button>
                     <span class="text-[11px] text-slate-400 hidden sm:inline">or paste screenshot (Ctrl+V)</span>
                 </div>
 

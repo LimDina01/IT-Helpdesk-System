@@ -247,6 +247,7 @@ class TmaTicketController extends Controller
                         'original_filename' => $a->original_filename,
                         'mime_type' => $a->mime_type,
                         'is_image' => str_starts_with($a->mime_type, 'image/'),
+                        'is_audio' => str_starts_with($a->mime_type, 'audio/'),
                         'file_size' => $a->formatted_size,
                         'download_url' => URL::temporarySignedRoute('tma.attachments.download', now()->addDays(7), ['ticket' => $m->ticket_id, 'attachment' => $a->id]),
                         'preview_url' => URL::temporarySignedRoute('tma.attachments.download', now()->addDays(7), ['ticket' => $m->ticket_id, 'attachment' => $a->id, 'preview' => 1]),
@@ -372,7 +373,7 @@ class TmaTicketController extends Controller
             'priority' => 'required|in:low,medium,high,critical',
             'subject' => 'required|string|max:255',
             'description' => 'required|string|min:5',
-            'attachments.*' => 'nullable|file|max:25600|mimes:jpeg,jpg,png,webp,gif,bmp,heic,heif,pdf,doc,docx,xls,xlsx,txt,zip',
+            'attachments.*' => 'nullable|file|max:25600|mimes:jpeg,jpg,png,webp,gif,bmp,heic,heif,pdf,doc,docx,xls,xlsx,txt,zip,webm,weba,ogg,oga,mp4,m4a,mp3,wav,aac',
         ]);
 
         $category = TicketCategory::findOrFail($validated['category_id']);
@@ -574,7 +575,7 @@ class TmaTicketController extends Controller
 
         $validated = $request->validate([
             'body' => 'required_without:attachments|nullable|string',
-            'attachments.*' => 'nullable|file|max:25600|mimes:jpeg,jpg,png,webp,gif,bmp,heic,heif,pdf,doc,docx,xls,xlsx,txt,zip',
+            'attachments.*' => 'nullable|file|max:25600|mimes:jpeg,jpg,png,webp,gif,bmp,heic,heif,pdf,doc,docx,xls,xlsx,txt,zip,webm,weba,ogg,oga,mp4,m4a,mp3,wav,aac',
         ]);
 
         $user = $this->getTmaUser();
@@ -751,6 +752,29 @@ class TmaTicketController extends Controller
         // Ultra-fast lightweight thumbnail for in-chat previews (loads in <15ms instead of fetching multi-megabyte originals)
         if ($request->has('preview') && str_starts_with($attachment->mime_type, 'image/')) {
             return $this->getThumbnailResponse($attachment);
+        }
+
+        // Stream audio inline with HTTP Range support (required for iOS Safari <audio> playback)
+        if (str_starts_with($attachment->mime_type, 'audio/')) {
+            $fullPath = Storage::disk('attachments')->path($attachment->storage_path);
+            if (is_file($fullPath)) {
+                return response()->file($fullPath, [
+                    'Content-Type' => $attachment->mime_type,
+                    'Content-Disposition' => 'inline; filename="'.$attachment->original_filename.'"',
+                    'Accept-Ranges' => 'bytes',
+                    'Cache-Control' => 'private, max-age=86400, stale-while-revalidate=604800',
+                ]);
+            }
+
+            return Storage::disk('attachments')->response(
+                $attachment->storage_path,
+                $attachment->original_filename,
+                [
+                    'Content-Type' => $attachment->mime_type,
+                    'Content-Disposition' => 'inline; filename="'.$attachment->original_filename.'"',
+                    'Cache-Control' => 'private, max-age=86400, stale-while-revalidate=604800',
+                ]
+            );
         }
 
         // Stream PDF or images inline for instant viewing in browser without forcing download

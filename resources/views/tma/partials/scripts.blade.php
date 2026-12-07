@@ -247,6 +247,12 @@ function tmaApp() {
         replyFiles: [],
         sendingReply: false,
         replyError: '',
+        isRecording: false,
+        recordingSeconds: 0,
+        mediaRecorder: null,
+        audioChunks: [],
+        recordingStream: null,
+        recordingTimer: null,
         isReplyFocused: false,
         isNearBottom: true,
         showScrollBottomBtn: false,
@@ -1154,6 +1160,104 @@ function tmaApp() {
                 const pi = document.getElementById('chatPhotoInput');
                 if (pi) pi.value = '';
             }
+        },
+
+        formatRecTime(sec) {
+            const m = Math.floor(sec / 60);
+            const s = sec % 60;
+            return m + ':' + String(s).padStart(2, '0');
+        },
+
+        pickAudioMime() {
+            if (typeof MediaRecorder === 'undefined') return '';
+            const types = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/ogg'];
+            for (const t of types) {
+                if (typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(t)) return t;
+            }
+            return '';
+        },
+
+        async startVoiceRecording() {
+            this.replyError = '';
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+                this.replyError = this.locale === 'km'
+                    ? 'កម្មវិធីនេះមិនគាំទ្រការថតសំឡេងទេ (ត្រូវការ HTTPS)។'
+                    : 'Voice recording is not supported on this device/browser (HTTPS required).';
+                return;
+            }
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                this.recordingStream = stream;
+                const mime = this.pickAudioMime();
+                const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+                this.audioChunks = [];
+                recorder.ondataavailable = (e) => {
+                    if (e.data && e.data.size > 0) this.audioChunks.push(e.data);
+                };
+                recorder.start(250);
+                this.mediaRecorder = recorder;
+                this.isRecording = true;
+                this.recordingSeconds = 0;
+                if (window.Telegram?.WebApp?.HapticFeedback) {
+                    window.Telegram.WebApp.HapticFeedback.impactOccurred('medium');
+                }
+                clearInterval(this.recordingTimer);
+                this.recordingTimer = setInterval(() => {
+                    this.recordingSeconds++;
+                    if (this.recordingSeconds >= 180) this.sendVoiceRecording();
+                }, 1000);
+            } catch (err) {
+                this.replyError = this.locale === 'km'
+                    ? 'មិនមានសិទ្ធិប្រើមីក្រូហ្វូនទេ។'
+                    : 'Microphone permission denied or unavailable.';
+            }
+        },
+
+        cleanupRecording() {
+            clearInterval(this.recordingTimer);
+            this.recordingTimer = null;
+            if (this.recordingStream) {
+                this.recordingStream.getTracks().forEach(t => t.stop());
+                this.recordingStream = null;
+            }
+            this.mediaRecorder = null;
+            this.isRecording = false;
+            this.recordingSeconds = 0;
+        },
+
+        cancelVoiceRecording() {
+            try {
+                if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
+                    this.mediaRecorder.onstop = null;
+                    this.mediaRecorder.stop();
+                }
+            } catch (e) {}
+            this.audioChunks = [];
+            this.cleanupRecording();
+        },
+
+        sendVoiceRecording() {
+            if (!this.mediaRecorder || this.mediaRecorder.state === 'inactive') {
+                this.cleanupRecording();
+                return;
+            }
+            const rec = this.mediaRecorder;
+            const rawMime = rec.mimeType || 'audio/webm';
+            const baseMime = rawMime.split(';')[0] || 'audio/webm';
+            const ext = baseMime.includes('mp4') ? 'm4a' : (baseMime.includes('ogg') ? 'ogg' : 'webm');
+            rec.onstop = () => {
+                const blob = new Blob(this.audioChunks, { type: baseMime });
+                this.audioChunks = [];
+                this.cleanupRecording();
+                if (blob.size < 200) return;
+                const file = new File([blob], 'voice_' + Date.now() + '.' + ext, { type: baseMime });
+                this.replyFiles.push(file);
+                if (window.Telegram?.WebApp?.HapticFeedback) {
+                    window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
+                }
+                this.sendReply();
+            };
+            rec.stop();
         },
 
         sendReply() {

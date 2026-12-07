@@ -26,7 +26,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 class PortalTicketController extends Controller
 {
@@ -723,7 +723,7 @@ class PortalTicketController extends Controller
         $validated = $request->validate([
             'body' => 'required_without:attachments|nullable|string',
             'visibility' => 'required|in:requester_visible,internal_staff_only',
-            'attachments.*' => 'nullable|file|max:25600|mimes:jpeg,jpg,png,webp,gif,bmp,heic,heif,pdf,doc,docx,xls,xlsx,txt,zip',
+            'attachments.*' => 'nullable|file|max:25600|mimes:jpeg,jpg,png,webp,gif,bmp,heic,heif,pdf,doc,docx,xls,xlsx,txt,zip,webm,weba,ogg,oga,mp4,m4a,mp3,wav,aac',
         ]);
 
         $user = Auth::user();
@@ -774,7 +774,10 @@ class PortalTicketController extends Controller
         // Trigger Telegram alert to requester only if public and requester is NOT active in chat right now
         $isRequesterActive = Cache::has("ticket_presence_{$ticket->id}_{$ticket->requester_id}");
         if (! $isRequesterActive && $validated['visibility'] === 'requester_visible' && $ticket->requester?->telegram_id) {
-            $alertBody = ! empty($bodyText) ? $bodyText : '📎 Sent an attachment';
+            $hasAudio = $request->hasFile('attachments') && collect($request->file('attachments'))->contains(
+                fn ($f) => str_starts_with((string) $f->getMimeType(), 'audio/')
+            );
+            $alertBody = ! empty($bodyText) ? $bodyText : ($hasAudio ? '🎤 Sent a voice message' : '📎 Sent an attachment');
             $telegram->sendStaffReplyAlert($ticket->requester, $ticket, $alertBody, $user->name);
         }
 
@@ -793,21 +796,39 @@ class PortalTicketController extends Controller
     /**
      * Download or stream authorized attachment.
      */
-    public function downloadAttachment(Ticket $ticket, TicketAttachment $attachment, Request $request): StreamedResponse
+    public function downloadAttachment(Ticket $ticket, TicketAttachment $attachment, Request $request): Response
     {
-        if (! Storage::disk('attachments')->exists($attachment->storage_path)) {
+        $disk = Storage::disk('attachments');
+        if (! $disk->exists($attachment->storage_path)) {
             abort(404, 'File not found on storage disk.');
         }
 
-        if ($request->has('preview') || str_starts_with($attachment->mime_type, 'image/')) {
-            return Storage::disk('attachments')->response(
+        if (str_starts_with($attachment->mime_type, 'audio/')) {
+            $fullPath = $disk->path($attachment->storage_path);
+            if (is_file($fullPath)) {
+                return response()->file($fullPath, [
+                    'Content-Type' => $attachment->mime_type,
+                    'Content-Disposition' => 'inline; filename="'.$attachment->original_filename.'"',
+                    'Accept-Ranges' => 'bytes',
+                ]);
+            }
+
+            return $disk->response(
                 $attachment->storage_path,
                 $attachment->original_filename,
                 ['Content-Type' => $attachment->mime_type]
             );
         }
 
-        return Storage::disk('attachments')->download(
+        if ($request->has('preview') || str_starts_with($attachment->mime_type, 'image/')) {
+            return $disk->response(
+                $attachment->storage_path,
+                $attachment->original_filename,
+                ['Content-Type' => $attachment->mime_type]
+            );
+        }
+
+        return $disk->download(
             $attachment->storage_path,
             $attachment->original_filename
         );

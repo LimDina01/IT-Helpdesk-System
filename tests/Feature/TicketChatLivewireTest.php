@@ -141,4 +141,49 @@ class TicketChatLivewireTest extends TestCase
             'original_filename' => 'network_diagnostic.pdf',
         ]);
     }
+
+    public function test_staff_can_send_voice_note_and_render_audio_player(): void
+    {
+        Storage::fake('attachments');
+
+        $voice = UploadedFile::fake()->create('voice_reply.m4a', 120, 'audio/mp4');
+
+        Livewire::actingAs($this->staffUser)
+            ->test(TicketChat::class, ['ticket' => $this->ticket])
+            ->set('messageTab', 'requester_visible')
+            ->set('messageBody', '')
+            ->set('attachments', [$voice])
+            ->call('sendMessage')
+            ->assertDispatched('message-sent')
+            ->assertSee('<audio', false)
+            ->assertSee('Voice Message');
+
+        $this->assertDatabaseHas('ticket_attachments', [
+            'ticket_id' => $this->ticket->id,
+            'original_filename' => 'voice_reply.m4a',
+        ]);
+    }
+
+    public function test_tma_requester_can_send_and_stream_voice_note(): void
+    {
+        Storage::fake('attachments');
+
+        $voice = UploadedFile::fake()->create('voice_note.webm', 95, 'audio/webm');
+
+        $this->actingAs($this->requesterUser, 'tma')
+            ->postJson("/tma/api/tickets/{$this->ticket->id}/messages", [
+                'attachments' => [$voice],
+            ])
+            ->assertOk()
+            ->assertJson(['status' => 'success']);
+
+        $showResponse = $this->actingAs($this->requesterUser, 'tma')
+            ->getJson("/tma/api/tickets/{$this->ticket->id}")
+            ->assertOk();
+
+        $messages = $showResponse->json('messages');
+        $lastMessage = end($messages);
+        $this->assertTrue($lastMessage['attachments'][0]['is_audio']);
+        $this->assertEquals('voice_note.webm', $lastMessage['attachments'][0]['original_filename']);
+    }
 }

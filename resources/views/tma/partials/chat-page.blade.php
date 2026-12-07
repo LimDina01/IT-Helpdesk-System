@@ -375,10 +375,70 @@
                                             </div>
                                         </template>
 
-                                        <!-- 3. Non-Image Document Cards (PDFs, Docs, etc.) -->
-                                        <template x-if="m.attachments && m.attachments.some(a => !a.is_image)">
+                                        <!-- 3. Voice Messages (Messenger/Telegram Live Inline Player) -->
+                                        <template x-if="m.attachments && m.attachments.some(a => a.is_audio)">
+                                            <div class="space-y-1.5 w-full max-w-[260px] sm:max-w-[290px] self-end">
+                                                <template x-for="att in m.attachments.filter(a => a.is_audio)" :key="att.id">
+                                                    <div x-data="{
+                                                            playing: false,
+                                                            current: 0,
+                                                            duration: 0,
+                                                            bars: [35, 65, 45, 85, 55, 95, 70, 40, 80, 60, 90, 50, 75, 45, 85, 65, 40, 70, 50, 35],
+                                                            fmt(s) {
+                                                                if (!isFinite(s) || s <= 0) return '0:00';
+                                                                const m = Math.floor(s / 60);
+                                                                const sec = Math.floor(s % 60);
+                                                                return m + ':' + String(sec).padStart(2, '0');
+                                                            },
+                                                            toggle() {
+                                                                const a = this.$refs.audio;
+                                                                if (!a) return;
+                                                                if (this.playing) { a.pause(); } else { a.play().catch(() => {}); }
+                                                            },
+                                                            seek(e) {
+                                                                const a = this.$refs.audio;
+                                                                if (!a || !isFinite(this.duration) || this.duration <= 0) return;
+                                                                const rect = e.currentTarget.getBoundingClientRect();
+                                                                const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                                                                a.currentTime = ratio * this.duration;
+                                                            }
+                                                        }"
+                                                        class="flex items-center space-x-2.5 px-3 py-2.5 rounded-2xl rounded-tr-xs text-white shadow-sm"
+                                                        style="background: linear-gradient(135deg, #0084ff 0%, #0066f6 100%); box-shadow: 0 2px 8px -1px rgba(0, 132, 255, 0.35);">
+                                                        <audio x-ref="audio" preload="metadata" :src="att.preview_url"
+                                                               @loadedmetadata="duration = $refs.audio.duration || 0"
+                                                               @durationchange="duration = $refs.audio.duration || 0"
+                                                               @timeupdate="current = $refs.audio.currentTime || 0"
+                                                               @play="playing = true"
+                                                               @pause="playing = false"
+                                                               @ended="playing = false; current = 0"></audio>
+                                                        <button type="button" @click="toggle()"
+                                                                class="w-9 h-9 rounded-full bg-white text-blue-600 flex items-center justify-center shrink-0 shadow-xs active:scale-95 transition cursor-pointer">
+                                                            <svg x-show="!playing" class="w-4 h-4 ml-0.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                                                            <svg x-show="playing" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" x-cloak><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                                                        </button>
+                                                        <div class="flex-1 min-w-0 space-y-1">
+                                                            <div @click="seek($event)" class="flex items-center justify-between gap-[2px] h-6 cursor-pointer select-none">
+                                                                <template x-for="(h, bi) in bars" :key="bi">
+                                                                    <span class="w-1 rounded-full transition-colors duration-150"
+                                                                          :style="'height:' + Math.round(h * 0.22) + 'px'"
+                                                                          :class="(duration > 0 && (bi / bars.length) <= (current / duration)) ? 'bg-white' : 'bg-white/40'"></span>
+                                                                </template>
+                                                            </div>
+                                                            <div class="flex items-center justify-between text-[10px] font-mono text-white/85">
+                                                                <span x-text="playing || current > 0 ? fmt(current) + (isFinite(duration) && duration > 0 ? ' / ' + fmt(duration) : '') : (isFinite(duration) && duration > 0 ? fmt(duration) : '🎤 Voice')"></span>
+                                                                <span x-text="att.file_size"></span>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </template>
+                                            </div>
+                                        </template>
+
+                                        <!-- 4. Non-Image Document Cards (PDFs, Docs, etc.) -->
+                                        <template x-if="m.attachments && m.attachments.some(a => !a.is_image && !a.is_audio)">
                                             <div class="space-y-1.5 max-w-[85%] sm:max-w-[78%]">
-                                                <template x-for="att in m.attachments.filter(a => !a.is_image)" :key="att.id">
+                                                <template x-for="att in m.attachments.filter(a => !a.is_image && !a.is_audio)" :key="att.id">
                                                     <a :href="att.download_url" target="_blank"
                                                        @click="openAttachmentLink($event, att.download_url)"
                                                        class="flex items-center space-x-2.5 p-2.5 rounded-2xl bg-white border border-slate-200/90 hover:bg-slate-50 transition shadow-xs">
@@ -473,10 +533,69 @@
                                                 </div>
                                             </template>
 
-                                            <!-- 3. Non-Image Document Cards -->
-                                            <template x-if="m.attachments && m.attachments.some(a => !a.is_image)">
+                                            <!-- 3. Voice Messages (Messenger/Telegram Live Inline Player) -->
+                                            <template x-if="m.attachments && m.attachments.some(a => a.is_audio)">
+                                                <div class="space-y-1.5 w-full max-w-[260px] sm:max-w-[290px]">
+                                                    <template x-for="att in m.attachments.filter(a => a.is_audio)" :key="att.id">
+                                                        <div x-data="{
+                                                                playing: false,
+                                                                current: 0,
+                                                                duration: 0,
+                                                                bars: [35, 65, 45, 85, 55, 95, 70, 40, 80, 60, 90, 50, 75, 45, 85, 65, 40, 70, 50, 35],
+                                                                fmt(s) {
+                                                                    if (!isFinite(s) || s <= 0) return '0:00';
+                                                                    const m = Math.floor(s / 60);
+                                                                    const sec = Math.floor(s % 60);
+                                                                    return m + ':' + String(sec).padStart(2, '0');
+                                                                },
+                                                                toggle() {
+                                                                    const a = this.$refs.audio;
+                                                                    if (!a) return;
+                                                                    if (this.playing) { a.pause(); } else { a.play().catch(() => {}); }
+                                                                },
+                                                                seek(e) {
+                                                                    const a = this.$refs.audio;
+                                                                    if (!a || !isFinite(this.duration) || this.duration <= 0) return;
+                                                                    const rect = e.currentTarget.getBoundingClientRect();
+                                                                    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                                                                    a.currentTime = ratio * this.duration;
+                                                                }
+                                                            }"
+                                                            class="flex items-center space-x-2.5 px-3 py-2.5 rounded-2xl rounded-tl-xs bg-white border border-slate-200/90 shadow-xs">
+                                                            <audio x-ref="audio" preload="metadata" :src="att.preview_url"
+                                                                   @loadedmetadata="duration = $refs.audio.duration || 0"
+                                                                   @durationchange="duration = $refs.audio.duration || 0"
+                                                                   @timeupdate="current = $refs.audio.currentTime || 0"
+                                                                   @play="playing = true"
+                                                                   @pause="playing = false"
+                                                                   @ended="playing = false; current = 0"></audio>
+                                                            <button type="button" @click="toggle()"
+                                                                    class="w-9 h-9 rounded-full bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs active:scale-95 transition cursor-pointer">
+                                                                <svg x-show="!playing" class="w-4 h-4 ml-0.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                                                                <svg x-show="playing" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" x-cloak><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                                                            </button>
+                                                            <div class="flex-1 min-w-0 space-y-1">
+                                                                <div @click="seek($event)" class="flex items-center justify-between gap-[2px] h-6 cursor-pointer select-none">
+                                                                    <template x-for="(h, bi) in bars" :key="bi">
+                                                                        <span class="w-1 rounded-full transition-colors duration-150"
+                                                                              :style="'height:' + Math.round(h * 0.22) + 'px'"
+                                                                              :class="(duration > 0 && (bi / bars.length) <= (current / duration)) ? 'bg-blue-600' : 'bg-slate-300'"></span>
+                                                                    </template>
+                                                                </div>
+                                                                <div class="flex items-center justify-between text-[10px] font-mono text-slate-400">
+                                                                    <span x-text="playing || current > 0 ? fmt(current) + (isFinite(duration) && duration > 0 ? ' / ' + fmt(duration) : '') : (isFinite(duration) && duration > 0 ? fmt(duration) : '🎤 Voice')"></span>
+                                                                    <span x-text="att.file_size"></span>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </template>
+                                                </div>
+                                            </template>
+
+                                            <!-- 4. Non-Image Document Cards -->
+                                            <template x-if="m.attachments && m.attachments.some(a => !a.is_image && !a.is_audio)">
                                                 <div class="space-y-1.5 w-full">
-                                                    <template x-for="att in m.attachments.filter(a => !a.is_image)" :key="att.id">
+                                                    <template x-for="att in m.attachments.filter(a => !a.is_image && !a.is_audio)" :key="att.id">
                                                         <a :href="att.download_url" target="_blank"
                                                            @click="openAttachmentLink($event, att.download_url)"
                                                            class="flex items-center space-x-2.5 p-2.5 rounded-2xl bg-white border border-slate-200/90 hover:bg-slate-50 transition shadow-xs">
@@ -563,8 +682,28 @@
                         </template>
                     </div>
 
+                    <!-- Active Voice Recording Bar -->
+                    <div x-show="isRecording" class="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-rose-50 border border-rose-200 shadow-2xs" x-cloak>
+                        <div class="flex items-center space-x-2 text-xs font-bold text-rose-700">
+                            <span class="w-2.5 h-2.5 rounded-full bg-rose-600 animate-pulse"></span>
+                            <span x-text="locale === 'km' ? 'កំពុងថតសំឡេង...' : 'Recording...'">Recording...</span>
+                            <span class="font-mono text-rose-900" x-text="formatRecTime(recordingSeconds)">0:00</span>
+                        </div>
+                        <div class="flex items-center space-x-1.5">
+                            <button type="button" @click="cancelVoiceRecording()"
+                                    class="px-2.5 py-1.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-rose-100 active:scale-95 transition">
+                                <span x-text="locale === 'km' ? 'បោះបង់' : 'Cancel'">Cancel</span>
+                            </button>
+                            <button type="button" @click="sendVoiceRecording()"
+                                    class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-95 text-white text-xs font-bold shadow-xs transition flex items-center space-x-1">
+                                <span x-text="locale === 'km' ? 'ផ្ញើ' : 'Send'">Send</span>
+                                <span>➤</span>
+                            </button>
+                        </div>
+                    </div>
+
                     <!-- Input Controls Row (Executive Native Messenger Style - Squeezed & Tucked inward) -->
-                    <div class="flex items-end space-x-2 px-1">
+                    <div x-show="!isRecording" class="flex items-end space-x-1.5 px-1">
                         <!-- Photo Gallery Button (Crisp Native iOS Camera Icon) -->
                         <label class="cursor-pointer text-blue-600 hover:text-blue-700 active:scale-95 w-9 h-9 rounded-full hover:bg-blue-50 active:bg-blue-100 transition shrink-0 flex items-center justify-center mb-0.5"
                                :title="t('photo_gallery')">
@@ -581,8 +720,19 @@
                             <svg width="22" height="22" class="w-5 h-5 text-slate-500 hover:text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
                             </svg>
-                            <input type="file" id="chatFileInput" multiple @change="handleReplyFiles" class="hidden" accept="application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/plain">
+                            <input type="file" id="chatFileInput" multiple @change="handleReplyFiles" class="hidden" accept="application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/plain,audio/*">
                         </label>
+
+                        <!-- Voice Record Mic Button (Left group, rightmost next to input) -->
+                        <button type="button"
+                                @click="startVoiceRecording()"
+                                :disabled="sendingReply"
+                                class="w-9 h-9 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/80 active:scale-95 disabled:opacity-35 transition flex items-center justify-center shrink-0 mb-0.5"
+                                :title="locale === 'km' ? 'ថតសំឡេង' : 'Record Voice'">
+                            <svg width="18" height="18" class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+                            </svg>
+                        </button>
                         
                         <!-- Rounded-3xl Messenger Auto-Expanding Textarea -->
                         <textarea id="chatTextInput" x-model="replyText" :placeholder="t('type_message')"

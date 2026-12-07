@@ -36,7 +36,7 @@ class TicketChat extends Component
     protected array $rules = [
         'messageBody' => 'required_without:attachments|nullable|string|max:5000',
         'messageTab' => 'required|in:requester_visible,internal_staff_only',
-        'attachments.*' => 'nullable|file|max:25600|mimes:jpeg,jpg,png,webp,gif,bmp,heic,heif,pdf,doc,docx,xls,xlsx,txt,zip',
+        'attachments.*' => 'nullable|file|max:25600|mimes:jpeg,jpg,png,webp,gif,bmp,heic,heif,pdf,doc,docx,xls,xlsx,txt,zip,webm,weba,ogg,oga,mp4,m4a,mp3,wav,aac',
     ];
 
     public function mount(Ticket $ticket): void
@@ -129,7 +129,8 @@ class TicketChat extends Component
         // Trigger Telegram alert to requester if public and requester is NOT active in TMA chat
         $isRequesterActive = Cache::has("ticket_presence_{$this->ticket->id}_{$this->ticket->requester_id}");
         if (! $isRequesterActive && $this->messageTab === 'requester_visible' && $this->ticket->requester?->telegram_id) {
-            $alertBody = ! empty($bodyText) ? $bodyText : '📎 Sent an attachment';
+            $hasAudio = collect($this->attachments)->contains(fn ($f) => str_starts_with((string) $f->getMimeType(), 'audio/'));
+            $alertBody = ! empty($bodyText) ? $bodyText : ($hasAudio ? '🎤 Sent a voice message' : '📎 Sent an attachment');
             $telegram->sendStaffReplyAlert($this->ticket->requester, $this->ticket, $alertBody, $user->name);
         }
 
