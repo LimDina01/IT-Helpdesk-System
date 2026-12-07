@@ -686,43 +686,60 @@
                     </div>
 
                     <!-- Input Controls Row (Executive Native Messenger Style - Squeezed & Tucked inward) -->
-                    <div x-show="!isRecording" class="flex items-end space-x-1.5 px-1">
-                        <!-- Photo Gallery Button (Crisp Native iOS Camera Icon) -->
-                        <label class="cursor-pointer text-blue-600 hover:text-blue-700 active:scale-95 w-9 h-9 rounded-full hover:bg-blue-50 active:bg-blue-100 transition shrink-0 flex items-center justify-center mb-0.5"
-                               :title="t('photo_gallery')">
-                            <svg width="22" height="22" class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
-                            </svg>
-                            <input type="file" id="chatPhotoInput" multiple @change="handleReplyFiles" class="hidden" accept="image/*">
-                        </label>
-
-                        <!-- Document / File Button (Refined Paperclip Icon) -->
-                        <label class="cursor-pointer text-slate-500 hover:text-blue-600 active:scale-95 w-9 h-9 rounded-full hover:bg-slate-100 active:bg-slate-200 transition shrink-0 flex items-center justify-center mb-0.5"
-                               :title="t('document_file')">
-                            <svg width="22" height="22" class="w-5 h-5 text-slate-500 hover:text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
-                            </svg>
-                            <input type="file" id="chatFileInput" multiple @change="handleReplyFiles" class="hidden" accept="application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/plain,audio/*">
-                        </label>
-
-                        <!-- Voice Record Mic Button (Left group, rightmost next to input) -->
+                    <div x-show="!isRecording" x-data="{ leftToolsExpanded: false }" class="flex items-end space-x-1.5 px-1">
+                        <!-- Collapsed Messenger '>' Expand Trigger (Shown while typing/focused until tapped) -->
                         <button type="button"
-                                @click="startVoiceRecording()"
-                                :disabled="sendingReply"
-                                class="w-9 h-9 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/80 active:scale-95 disabled:opacity-35 transition flex items-center justify-center shrink-0 mb-0.5"
-                                :title="locale === 'km' ? 'ថតសំឡេង' : 'Record Voice'">
+                                x-show="(isReplyFocused || (replyText && replyText.trim().length > 0)) && !leftToolsExpanded"
+                                @mousedown.prevent
+                                @click="leftToolsExpanded = true"
+                                class="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-blue-600 active:scale-95 transition shrink-0 flex items-center justify-center mb-0.5"
+                                :title="locale === 'km' ? 'បង្ហាញប៊ូតុងបន្ថែម' : 'Show attachments & voice'"
+                                x-cloak>
                             <svg width="18" height="18" class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7" />
                             </svg>
                         </button>
+
+                        <!-- Left Action Icons (Photo, Document, Voice Mic) -->
+                        <div x-show="!(isReplyFocused || (replyText && replyText.trim().length > 0)) || leftToolsExpanded"
+                             class="flex items-end space-x-1 shrink-0">
+                            <!-- Photo Gallery Button (Crisp Native iOS Camera Icon) -->
+                            <label class="cursor-pointer text-blue-600 hover:text-blue-700 active:scale-95 w-9 h-9 rounded-full hover:bg-blue-50 active:bg-blue-100 transition shrink-0 flex items-center justify-center mb-0.5"
+                                   :title="t('photo_gallery')">
+                                <svg width="22" height="22" class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                                </svg>
+                                <input type="file" id="chatPhotoInput" multiple @change="handleReplyFiles" class="hidden" accept="image/*">
+                            </label>
+
+                            <!-- Document / File Button (Refined Paperclip Icon) -->
+                            <label class="cursor-pointer text-slate-500 hover:text-blue-600 active:scale-95 w-9 h-9 rounded-full hover:bg-slate-100 active:bg-slate-200 transition shrink-0 flex items-center justify-center mb-0.5"
+                                   :title="t('document_file')">
+                                <svg width="22" height="22" class="w-5 h-5 text-slate-500 hover:text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
+                                </svg>
+                                <input type="file" id="chatFileInput" multiple @change="handleReplyFiles" class="hidden" accept="application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/plain,audio/*">
+                            </label>
+
+                            <!-- Voice Record Mic Button (Left group, rightmost next to input) -->
+                            <button type="button"
+                                    @click="startVoiceRecording()"
+                                    :disabled="sendingReply"
+                                    class="w-9 h-9 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/80 active:scale-95 disabled:opacity-35 transition flex items-center justify-center shrink-0 mb-0.5"
+                                    :title="locale === 'km' ? 'ថតសំឡេង' : 'Record Voice'">
+                                <svg width="18" height="18" class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+                                </svg>
+                            </button>
+                        </div>
                         
                         <!-- Rounded-3xl Messenger Auto-Expanding Textarea -->
                         <textarea id="chatTextInput" x-model="replyText" :placeholder="t('type_message')"
                                   rows="1"
-                                  @focus="isReplyFocused = true"
-                                  @blur="isReplyFocused = false"
-                                  @input="autoResizeChatInput($el)"
+                                  @focus="isReplyFocused = true; leftToolsExpanded = false"
+                                  @blur="isReplyFocused = false; leftToolsExpanded = false"
+                                  @input="leftToolsExpanded = false; autoResizeChatInput($el)"
                                   @keydown.enter="handleChatEnter($event)"
                                   class="tma-textarea flex-1 bg-slate-100 hover:bg-slate-50 focus:bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 rounded-3xl px-4 py-2 text-xs text-slate-900 font-medium placeholder:text-slate-400 focus:outline-none transition shadow-inner resize-none max-h-28 overflow-y-auto leading-normal"
                                   style="color: #0f172a !important; -webkit-text-fill-color: #0f172a !important; background-color: #f1f5f9 !important; min-height: 38px;"></textarea>
