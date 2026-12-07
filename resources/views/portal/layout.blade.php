@@ -206,6 +206,7 @@
         CBVH IT Operations Management Portal • Internal Intranet System
     </footer>
 
+    @include('partials.voice-player-script')
     @livewireScripts
 </body>
 </html>

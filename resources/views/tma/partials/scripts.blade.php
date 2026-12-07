@@ -1,3 +1,4 @@
+@include('partials.voice-player-script')
 <script>
 function tmaApp() {
     return {
