@@ -252,6 +252,7 @@
                                         <div x-data="{
                                                 playing: false,
                                                 loadingAudio: false,
+                                                scrubbing: false,
                                                 blobUrl: null,
                                                 current: 0,
                                                 duration: 0,
@@ -269,6 +270,39 @@
                                                     this.speed = this.speeds[(idx + 1) % this.speeds.length];
                                                     if (this.$refs.audio) this.$refs.audio.playbackRate = this.speed;
                                                 },
+                                                async loadAudio(srcUrl) {
+                                                    const a = this.$refs.audio;
+                                                    if (!a || this.blobUrl) return true;
+                                                    this.loadingAudio = true;
+                                                    try {
+                                                        const res = await fetch(srcUrl, { credentials: 'same-origin' });
+                                                        const blob = await res.blob();
+                                                        this.blobUrl = URL.createObjectURL(blob);
+                                                        try {
+                                                            const AC = window.AudioContext || window.webkitAudioContext;
+                                                            if (AC) {
+                                                                const ctx = new AC();
+                                                                const decoded = await ctx.decodeAudioData(await blob.slice(0).arrayBuffer());
+                                                                if (decoded && isFinite(decoded.duration) && decoded.duration > 0) {
+                                                                    this.duration = decoded.duration;
+                                                                }
+                                                                ctx.close().catch(() => {});
+                                                            }
+                                                        } catch (e) {}
+                                                        a.src = this.blobUrl;
+                                                        a.load();
+                                                        await new Promise(resolve => {
+                                                            const done = () => { a.removeEventListener('canplaythrough', done); resolve(); };
+                                                            a.addEventListener('canplaythrough', done, { once: true });
+                                                            setTimeout(done, 1200);
+                                                        });
+                                                    } catch (e) {
+                                                        this.loadingAudio = false;
+                                                        return false;
+                                                    }
+                                                    this.loadingAudio = false;
+                                                    return true;
+                                                },
                                                 async toggle(srcUrl) {
                                                     const a = this.$refs.audio;
                                                     if (!a || this.loadingAudio) return;
@@ -279,52 +313,56 @@
                                                     document.querySelectorAll('audio').forEach(el => {
                                                         if (el !== a && !el.paused) el.pause();
                                                     });
-                                                    if (!this.blobUrl) {
-                                                        this.loadingAudio = true;
-                                                        try {
-                                                            const res = await fetch(srcUrl, { credentials: 'same-origin' });
-                                                            const blob = await res.blob();
-                                                            this.blobUrl = URL.createObjectURL(blob);
-                                                            try {
-                                                                const AC = window.AudioContext || window.webkitAudioContext;
-                                                                if (AC) {
-                                                                    const ctx = new AC();
-                                                                    const decoded = await ctx.decodeAudioData(await blob.slice(0).arrayBuffer());
-                                                                    if (decoded && isFinite(decoded.duration) && decoded.duration > 0) {
-                                                                        this.duration = decoded.duration;
-                                                                    }
-                                                                    ctx.close().catch(() => {});
-                                                                }
-                                                            } catch (e) {}
-                                                            a.src = this.blobUrl;
-                                                            a.load();
-                                                            await new Promise(resolve => {
-                                                                const done = () => { a.removeEventListener('canplaythrough', done); resolve(); };
-                                                                a.addEventListener('canplaythrough', done, { once: true });
-                                                                setTimeout(done, 1200);
-                                                            });
-                                                        } catch (e) {
-                                                            this.loadingAudio = false;
-                                                            return;
-                                                        }
-                                                        this.loadingAudio = false;
-                                                    }
+                                                    if (!(await this.loadAudio(srcUrl))) return;
                                                     a.playbackRate = this.speed;
                                                     a.play().catch(() => {});
                                                 },
-                                                seek(e) {
+                                                ratioFromEvent(e, el) {
+                                                    const rect = el.getBoundingClientRect();
+                                                    return Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                                                },
+                                                async startScrub(e, srcUrl) {
                                                     const a = this.$refs.audio;
-                                                    if (!a || !isFinite(this.duration) || this.duration <= 0) return;
-                                                    const rect = e.currentTarget.getBoundingClientRect();
-                                                    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-                                                    a.currentTime = ratio * this.duration;
+                                                    if (!a || this.loadingAudio) return;
+                                                    const el = e.currentTarget;
+                                                    const ratio = this.ratioFromEvent(e, el);
+                                                    if (!this.blobUrl) {
+                                                        document.querySelectorAll('audio').forEach(au => {
+                                                            if (au !== a && !au.paused) au.pause();
+                                                        });
+                                                        if (!(await this.loadAudio(srcUrl))) return;
+                                                        if (isFinite(this.duration) && this.duration > 0) {
+                                                            a.currentTime = ratio * this.duration;
+                                                            this.current = a.currentTime;
+                                                        }
+                                                        a.playbackRate = this.speed;
+                                                        a.play().catch(() => {});
+                                                        return;
+                                                    }
+                                                    if (!isFinite(this.duration) || this.duration <= 0) return;
+                                                    this.scrubbing = true;
+                                                    try { el.setPointerCapture?.(e.pointerId); } catch (err) {}
+                                                    this.current = ratio * this.duration;
+                                                    a.currentTime = this.current;
+                                                },
+                                                moveScrub(e) {
+                                                    if (!this.scrubbing || !isFinite(this.duration) || this.duration <= 0) return;
+                                                    this.current = this.ratioFromEvent(e, e.currentTarget) * this.duration;
+                                                },
+                                                endScrub(e) {
+                                                    if (!this.scrubbing) return;
+                                                    this.scrubbing = false;
+                                                    const a = this.$refs.audio;
+                                                    if (a && isFinite(this.duration) && this.duration > 0) {
+                                                        a.currentTime = this.current;
+                                                    }
                                                 }
                                             }"
                                             class="flex items-center space-x-2.5 px-3 py-2 rounded-xl bg-amber-100/90 border border-amber-300 shadow-2xs">
                                             <audio x-ref="audio" preload="none"
                                                    @loadedmetadata="if (isFinite($refs.audio.duration) && $refs.audio.duration > 0) duration = $refs.audio.duration"
                                                    @durationchange="if (isFinite($refs.audio.duration) && $refs.audio.duration > 0) duration = $refs.audio.duration"
-                                                   @timeupdate="current = $refs.audio.currentTime || 0"
+                                                   @timeupdate="if (!scrubbing) current = $refs.audio.currentTime || 0"
                                                    @play="playing = true"
                                                    @pause="playing = false"
                                                    @ended="playing = false; current = 0"></audio>
@@ -335,7 +373,12 @@
                                                 <svg x-show="!loadingAudio && playing" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" x-cloak><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
                                             </button>
                                             <div class="flex-1 min-w-0 space-y-1">
-                                                <div @click="seek($event)" class="flex items-center justify-between gap-[2px] h-5 cursor-pointer select-none">
+                                                <div @pointerdown="startScrub($event, '{{ route('portal.attachments.download', ['ticket' => $ticket->id, 'attachment' => $att->id, 'preview' => 1]) }}')"
+                                                     @pointermove="moveScrub($event)"
+                                                     @pointerup="endScrub($event)"
+                                                     @pointercancel="scrubbing = false"
+                                                     style="touch-action: pan-y;"
+                                                     class="flex items-center justify-between gap-[2px] h-5 cursor-pointer select-none">
                                                     <template x-for="(h, bi) in bars" :key="bi">
                                                         <span class="w-1 rounded-full transition-colors duration-150"
                                                               :style="'height:' + Math.round(h * 0.2) + 'px'"
@@ -419,6 +462,7 @@
                                     <div x-data="{
                                             playing: false,
                                             loadingAudio: false,
+                                            scrubbing: false,
                                             blobUrl: null,
                                             current: 0,
                                             duration: 0,
@@ -436,6 +480,39 @@
                                                 this.speed = this.speeds[(idx + 1) % this.speeds.length];
                                                 if (this.$refs.audio) this.$refs.audio.playbackRate = this.speed;
                                             },
+                                            async loadAudio(srcUrl) {
+                                                const a = this.$refs.audio;
+                                                if (!a || this.blobUrl) return true;
+                                                this.loadingAudio = true;
+                                                try {
+                                                    const res = await fetch(srcUrl, { credentials: 'same-origin' });
+                                                    const blob = await res.blob();
+                                                    this.blobUrl = URL.createObjectURL(blob);
+                                                    try {
+                                                        const AC = window.AudioContext || window.webkitAudioContext;
+                                                        if (AC) {
+                                                            const ctx = new AC();
+                                                            const decoded = await ctx.decodeAudioData(await blob.slice(0).arrayBuffer());
+                                                            if (decoded && isFinite(decoded.duration) && decoded.duration > 0) {
+                                                                this.duration = decoded.duration;
+                                                            }
+                                                            ctx.close().catch(() => {});
+                                                        }
+                                                    } catch (e) {}
+                                                    a.src = this.blobUrl;
+                                                    a.load();
+                                                    await new Promise(resolve => {
+                                                        const done = () => { a.removeEventListener('canplaythrough', done); resolve(); };
+                                                        a.addEventListener('canplaythrough', done, { once: true });
+                                                        setTimeout(done, 1200);
+                                                    });
+                                                } catch (e) {
+                                                    this.loadingAudio = false;
+                                                    return false;
+                                                }
+                                                this.loadingAudio = false;
+                                                return true;
+                                            },
                                             async toggle(srcUrl) {
                                                 const a = this.$refs.audio;
                                                 if (!a || this.loadingAudio) return;
@@ -446,45 +523,49 @@
                                                 document.querySelectorAll('audio').forEach(el => {
                                                     if (el !== a && !el.paused) el.pause();
                                                 });
-                                                if (!this.blobUrl) {
-                                                    this.loadingAudio = true;
-                                                    try {
-                                                        const res = await fetch(srcUrl, { credentials: 'same-origin' });
-                                                        const blob = await res.blob();
-                                                        this.blobUrl = URL.createObjectURL(blob);
-                                                        try {
-                                                            const AC = window.AudioContext || window.webkitAudioContext;
-                                                            if (AC) {
-                                                                const ctx = new AC();
-                                                                const decoded = await ctx.decodeAudioData(await blob.slice(0).arrayBuffer());
-                                                                if (decoded && isFinite(decoded.duration) && decoded.duration > 0) {
-                                                                    this.duration = decoded.duration;
-                                                                }
-                                                                ctx.close().catch(() => {});
-                                                            }
-                                                        } catch (e) {}
-                                                        a.src = this.blobUrl;
-                                                        a.load();
-                                                        await new Promise(resolve => {
-                                                            const done = () => { a.removeEventListener('canplaythrough', done); resolve(); };
-                                                            a.addEventListener('canplaythrough', done, { once: true });
-                                                            setTimeout(done, 1200);
-                                                        });
-                                                    } catch (e) {
-                                                        this.loadingAudio = false;
-                                                        return;
-                                                    }
-                                                    this.loadingAudio = false;
-                                                }
+                                                if (!(await this.loadAudio(srcUrl))) return;
                                                 a.playbackRate = this.speed;
                                                 a.play().catch(() => {});
                                             },
-                                            seek(e) {
+                                            ratioFromEvent(e, el) {
+                                                const rect = el.getBoundingClientRect();
+                                                return Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                                            },
+                                            async startScrub(e, srcUrl) {
                                                 const a = this.$refs.audio;
-                                                if (!a || !isFinite(this.duration) || this.duration <= 0) return;
-                                                const rect = e.currentTarget.getBoundingClientRect();
-                                                const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-                                                a.currentTime = ratio * this.duration;
+                                                if (!a || this.loadingAudio) return;
+                                                const el = e.currentTarget;
+                                                const ratio = this.ratioFromEvent(e, el);
+                                                if (!this.blobUrl) {
+                                                    document.querySelectorAll('audio').forEach(au => {
+                                                        if (au !== a && !au.paused) au.pause();
+                                                    });
+                                                    if (!(await this.loadAudio(srcUrl))) return;
+                                                    if (isFinite(this.duration) && this.duration > 0) {
+                                                        a.currentTime = ratio * this.duration;
+                                                        this.current = a.currentTime;
+                                                    }
+                                                    a.playbackRate = this.speed;
+                                                    a.play().catch(() => {});
+                                                    return;
+                                                }
+                                                if (!isFinite(this.duration) || this.duration <= 0) return;
+                                                this.scrubbing = true;
+                                                try { el.setPointerCapture?.(e.pointerId); } catch (err) {}
+                                                this.current = ratio * this.duration;
+                                                a.currentTime = this.current;
+                                            },
+                                            moveScrub(e) {
+                                                if (!this.scrubbing || !isFinite(this.duration) || this.duration <= 0) return;
+                                                this.current = this.ratioFromEvent(e, e.currentTarget) * this.duration;
+                                            },
+                                            endScrub(e) {
+                                                if (!this.scrubbing) return;
+                                                this.scrubbing = false;
+                                                const a = this.$refs.audio;
+                                                if (a && isFinite(this.duration) && this.duration > 0) {
+                                                    a.currentTime = this.current;
+                                                }
                                             }
                                         }"
                                         aria-label="Voice Message"
@@ -493,7 +574,7 @@
                                         <audio x-ref="audio" preload="none"
                                                @loadedmetadata="if (isFinite($refs.audio.duration) && $refs.audio.duration > 0) duration = $refs.audio.duration"
                                                @durationchange="if (isFinite($refs.audio.duration) && $refs.audio.duration > 0) duration = $refs.audio.duration"
-                                               @timeupdate="current = $refs.audio.currentTime || 0"
+                                               @timeupdate="if (!scrubbing) current = $refs.audio.currentTime || 0"
                                                @play="playing = true"
                                                @pause="playing = false"
                                                @ended="playing = false; current = 0"></audio>
@@ -504,7 +585,12 @@
                                             <svg x-show="!loadingAudio && playing" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" x-cloak><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
                                         </button>
                                         <div class="flex-1 min-w-0 space-y-1">
-                                            <div @click="seek($event)" class="flex items-center justify-between gap-[2px] h-6 cursor-pointer select-none">
+                                            <div @pointerdown="startScrub($event, '{{ route('portal.attachments.download', ['ticket' => $ticket->id, 'attachment' => $att->id, 'preview' => 1]) }}')"
+                                                 @pointermove="moveScrub($event)"
+                                                 @pointerup="endScrub($event)"
+                                                 @pointercancel="scrubbing = false"
+                                                 style="touch-action: pan-y;"
+                                                 class="flex items-center justify-between gap-[2px] h-6 cursor-pointer select-none">
                                                 <template x-for="(h, bi) in bars" :key="bi">
                                                     <span class="w-1 rounded-full transition-colors duration-150"
                                                           :style="'height:' + Math.round(h * 0.22) + 'px'"
@@ -596,6 +682,7 @@
                                         <div x-data="{
                                                 playing: false,
                                                 loadingAudio: false,
+                                                scrubbing: false,
                                                 blobUrl: null,
                                                 current: 0,
                                                 duration: 0,
@@ -613,6 +700,39 @@
                                                     this.speed = this.speeds[(idx + 1) % this.speeds.length];
                                                     if (this.$refs.audio) this.$refs.audio.playbackRate = this.speed;
                                                 },
+                                                async loadAudio(srcUrl) {
+                                                    const a = this.$refs.audio;
+                                                    if (!a || this.blobUrl) return true;
+                                                    this.loadingAudio = true;
+                                                    try {
+                                                        const res = await fetch(srcUrl, { credentials: 'same-origin' });
+                                                        const blob = await res.blob();
+                                                        this.blobUrl = URL.createObjectURL(blob);
+                                                        try {
+                                                            const AC = window.AudioContext || window.webkitAudioContext;
+                                                            if (AC) {
+                                                                const ctx = new AC();
+                                                                const decoded = await ctx.decodeAudioData(await blob.slice(0).arrayBuffer());
+                                                                if (decoded && isFinite(decoded.duration) && decoded.duration > 0) {
+                                                                    this.duration = decoded.duration;
+                                                                }
+                                                                ctx.close().catch(() => {});
+                                                            }
+                                                        } catch (e) {}
+                                                        a.src = this.blobUrl;
+                                                        a.load();
+                                                        await new Promise(resolve => {
+                                                            const done = () => { a.removeEventListener('canplaythrough', done); resolve(); };
+                                                            a.addEventListener('canplaythrough', done, { once: true });
+                                                            setTimeout(done, 1200);
+                                                        });
+                                                    } catch (e) {
+                                                        this.loadingAudio = false;
+                                                        return false;
+                                                    }
+                                                    this.loadingAudio = false;
+                                                    return true;
+                                                },
                                                 async toggle(srcUrl) {
                                                     const a = this.$refs.audio;
                                                     if (!a || this.loadingAudio) return;
@@ -623,45 +743,49 @@
                                                     document.querySelectorAll('audio').forEach(el => {
                                                         if (el !== a && !el.paused) el.pause();
                                                     });
-                                                    if (!this.blobUrl) {
-                                                        this.loadingAudio = true;
-                                                        try {
-                                                            const res = await fetch(srcUrl, { credentials: 'same-origin' });
-                                                            const blob = await res.blob();
-                                                            this.blobUrl = URL.createObjectURL(blob);
-                                                            try {
-                                                                const AC = window.AudioContext || window.webkitAudioContext;
-                                                                if (AC) {
-                                                                    const ctx = new AC();
-                                                                    const decoded = await ctx.decodeAudioData(await blob.slice(0).arrayBuffer());
-                                                                    if (decoded && isFinite(decoded.duration) && decoded.duration > 0) {
-                                                                        this.duration = decoded.duration;
-                                                                    }
-                                                                    ctx.close().catch(() => {});
-                                                                }
-                                                            } catch (e) {}
-                                                            a.src = this.blobUrl;
-                                                            a.load();
-                                                            await new Promise(resolve => {
-                                                                const done = () => { a.removeEventListener('canplaythrough', done); resolve(); };
-                                                                a.addEventListener('canplaythrough', done, { once: true });
-                                                                setTimeout(done, 1200);
-                                                            });
-                                                        } catch (e) {
-                                                            this.loadingAudio = false;
-                                                            return;
-                                                        }
-                                                        this.loadingAudio = false;
-                                                    }
+                                                    if (!(await this.loadAudio(srcUrl))) return;
                                                     a.playbackRate = this.speed;
                                                     a.play().catch(() => {});
                                                 },
-                                                seek(e) {
+                                                ratioFromEvent(e, el) {
+                                                    const rect = el.getBoundingClientRect();
+                                                    return Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                                                },
+                                                async startScrub(e, srcUrl) {
                                                     const a = this.$refs.audio;
-                                                    if (!a || !isFinite(this.duration) || this.duration <= 0) return;
-                                                    const rect = e.currentTarget.getBoundingClientRect();
-                                                    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-                                                    a.currentTime = ratio * this.duration;
+                                                    if (!a || this.loadingAudio) return;
+                                                    const el = e.currentTarget;
+                                                    const ratio = this.ratioFromEvent(e, el);
+                                                    if (!this.blobUrl) {
+                                                        document.querySelectorAll('audio').forEach(au => {
+                                                            if (au !== a && !au.paused) au.pause();
+                                                        });
+                                                        if (!(await this.loadAudio(srcUrl))) return;
+                                                        if (isFinite(this.duration) && this.duration > 0) {
+                                                            a.currentTime = ratio * this.duration;
+                                                            this.current = a.currentTime;
+                                                        }
+                                                        a.playbackRate = this.speed;
+                                                        a.play().catch(() => {});
+                                                        return;
+                                                    }
+                                                    if (!isFinite(this.duration) || this.duration <= 0) return;
+                                                    this.scrubbing = true;
+                                                    try { el.setPointerCapture?.(e.pointerId); } catch (err) {}
+                                                    this.current = ratio * this.duration;
+                                                    a.currentTime = this.current;
+                                                },
+                                                moveScrub(e) {
+                                                    if (!this.scrubbing || !isFinite(this.duration) || this.duration <= 0) return;
+                                                    this.current = this.ratioFromEvent(e, e.currentTarget) * this.duration;
+                                                },
+                                                endScrub(e) {
+                                                    if (!this.scrubbing) return;
+                                                    this.scrubbing = false;
+                                                    const a = this.$refs.audio;
+                                                    if (a && isFinite(this.duration) && this.duration > 0) {
+                                                        a.currentTime = this.current;
+                                                    }
                                                 }
                                             }"
                                             aria-label="Voice Message"
@@ -669,7 +793,7 @@
                                             <audio x-ref="audio" preload="none"
                                                    @loadedmetadata="if (isFinite($refs.audio.duration) && $refs.audio.duration > 0) duration = $refs.audio.duration"
                                                    @durationchange="if (isFinite($refs.audio.duration) && $refs.audio.duration > 0) duration = $refs.audio.duration"
-                                                   @timeupdate="current = $refs.audio.currentTime || 0"
+                                                   @timeupdate="if (!scrubbing) current = $refs.audio.currentTime || 0"
                                                    @play="playing = true"
                                                    @pause="playing = false"
                                                    @ended="playing = false; current = 0"></audio>
@@ -680,7 +804,12 @@
                                                 <svg x-show="!loadingAudio && playing" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" x-cloak><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
                                             </button>
                                             <div class="flex-1 min-w-0 space-y-1">
-                                                <div @click="seek($event)" class="flex items-center justify-between gap-[2px] h-6 cursor-pointer select-none">
+                                                <div @pointerdown="startScrub($event, '{{ route('portal.attachments.download', ['ticket' => $ticket->id, 'attachment' => $att->id, 'preview' => 1]) }}')"
+                                                     @pointermove="moveScrub($event)"
+                                                     @pointerup="endScrub($event)"
+                                                     @pointercancel="scrubbing = false"
+                                                     style="touch-action: pan-y;"
+                                                     class="flex items-center justify-between gap-[2px] h-6 cursor-pointer select-none">
                                                     <template x-for="(h, bi) in bars" :key="bi">
                                                         <span class="w-1 rounded-full transition-colors duration-150"
                                                               :style="'height:' + Math.round(h * 0.22) + 'px'"
