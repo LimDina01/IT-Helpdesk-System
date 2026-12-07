@@ -634,26 +634,6 @@
                 <form @submit.prevent="sendReply()" class="space-y-2 max-w-md mx-auto">
                     <div x-show="replyError" class="text-xs text-rose-600 bg-rose-50 border border-rose-200 p-2 rounded-xl font-medium" x-text="replyError"></div>
 
-                    <!-- iOS Keyboard Dismiss Bar (Shown only on mobile when keyboard is active) -->
-                    <div x-show="isMobileDevice() && isReplyFocused"
-                         x-transition:enter="transition ease-out duration-150"
-                         x-transition:enter-start="opacity-0 -translate-y-1"
-                         x-transition:enter-end="opacity-100 translate-y-0"
-                         class="flex items-center justify-between pb-1.5 pt-0.5 text-xs text-slate-500 border-b border-slate-100">
-                        <span class="text-[11px] text-slate-400 font-medium flex items-center gap-1">
-                            <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"/></svg>
-                            <span x-text="locale === 'km' ? 'ចុចលើការសន្ទនា ឬ «រួចរាល់» ដើម្បីលាក់ក្តារចុច' : 'Tap chat or “Done” to hide keyboard'">Tap chat or &ldquo;Done&rdquo; to hide keyboard</span>
-                        </span>
-                        <button type="button"
-                                @mousedown.prevent
-                                @touchstart.prevent="dismissKeyboard()"
-                                @click="dismissKeyboard()"
-                                class="text-xs font-bold text-blue-600 bg-blue-50 active:bg-blue-100 px-2.5 py-1 rounded-lg flex items-center space-x-1 transition shadow-2xs">
-                            <span x-text="locale === 'km' ? 'រួចរាល់' : 'Done'">Done</span>
-                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/></svg>
-                        </button>
-                    </div>
-
                     <!-- File preview badges -->
                     <div x-show="replyFiles.length > 0" class="flex flex-wrap gap-1.5 text-[11px] text-slate-600 pb-1">
                         <template x-for="(f, i) in replyFiles" :key="i">
@@ -743,19 +723,6 @@
                                   @keydown.enter="handleChatEnter($event)"
                                   class="tma-textarea flex-1 bg-slate-100 hover:bg-slate-50 focus:bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 rounded-3xl px-4 py-2 text-xs text-slate-900 font-medium placeholder:text-slate-400 focus:outline-none transition shadow-inner resize-none max-h-28 overflow-y-auto leading-normal"
                                   style="color: #0f172a !important; -webkit-text-fill-color: #0f172a !important; background-color: #f1f5f9 !important; min-height: 38px;"></textarea>
-
-                        <!-- Hide Keyboard Button (Visible only on mobile when typing) -->
-                        <button type="button"
-                                x-show="isMobileDevice() && isReplyFocused"
-                                @mousedown.prevent
-                                @touchstart.prevent="dismissKeyboard()"
-                                @click="dismissKeyboard()"
-                                class="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 transition flex items-center justify-center shrink-0 shadow-2xs mb-0.5"
-                                :title="t('hide_keyboard')">
-                            <svg width="16" height="16" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7" />
-                            </svg>
-                        </button>
 
                         <!-- Executive Circular Send Button (Centered Send Plane - Original Beloved Version) -->
                         <button type="submit" :disabled="sendingReply || (!replyText && replyFiles.length === 0)"
