@@ -107,7 +107,7 @@ class TicketChat extends Component
                         'uploaded_by_id' => $user->id,
                         'original_filename' => $file->getClientOriginalName(),
                         'storage_path' => $storagePath,
-                        'mime_type' => $file->getMimeType() ?? 'application/octet-stream',
+                        'mime_type' => TicketAttachment::resolveMimeType($file),
                         'file_size_bytes' => $file->getSize(),
                     ]);
                 }

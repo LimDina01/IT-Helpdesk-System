@@ -751,7 +751,7 @@ class PortalTicketController extends Controller
                         'uploaded_by_id' => $user->id,
                         'original_filename' => $file->getClientOriginalName(),
                         'storage_path' => $storagePath,
-                        'mime_type' => $file->getMimeType() ?? 'application/octet-stream',
+                        'mime_type' => TicketAttachment::resolveMimeType($file),
                         'file_size_bytes' => $file->getSize(),
                     ]);
                 }
@@ -803,11 +803,14 @@ class PortalTicketController extends Controller
             abort(404, 'File not found on storage disk.');
         }
 
-        if (str_starts_with($attachment->mime_type, 'audio/')) {
+        if ($attachment->isAudio()) {
             $fullPath = $disk->path($attachment->storage_path);
+            $streamMime = str_starts_with(strtolower((string) $attachment->mime_type), 'audio/')
+                ? $attachment->mime_type
+                : 'audio/webm';
             if (is_file($fullPath)) {
                 return response()->file($fullPath, [
-                    'Content-Type' => $attachment->mime_type,
+                    'Content-Type' => $streamMime,
                     'Content-Disposition' => 'inline; filename="'.$attachment->original_filename.'"',
                     'Accept-Ranges' => 'bytes',
                 ]);
@@ -816,7 +819,7 @@ class PortalTicketController extends Controller
             return $disk->response(
                 $attachment->storage_path,
                 $attachment->original_filename,
-                ['Content-Type' => $attachment->mime_type]
+                ['Content-Type' => $streamMime]
             );
         }
 

@@ -247,7 +247,7 @@ class TmaTicketController extends Controller
                         'original_filename' => $a->original_filename,
                         'mime_type' => $a->mime_type,
                         'is_image' => str_starts_with($a->mime_type, 'image/'),
-                        'is_audio' => str_starts_with($a->mime_type, 'audio/'),
+                        'is_audio' => $a->isAudio(),
                         'file_size' => $a->formatted_size,
                         'download_url' => URL::temporarySignedRoute('tma.attachments.download', now()->addDays(7), ['ticket' => $m->ticket_id, 'attachment' => $a->id]),
                         'preview_url' => URL::temporarySignedRoute('tma.attachments.download', now()->addDays(7), ['ticket' => $m->ticket_id, 'attachment' => $a->id, 'preview' => 1]),
@@ -418,7 +418,7 @@ class TmaTicketController extends Controller
                         'uploaded_by_id' => $user->id,
                         'original_filename' => $file->getClientOriginalName(),
                         'storage_path' => $storagePath,
-                        'mime_type' => $file->getMimeType() ?? 'application/octet-stream',
+                        'mime_type' => TicketAttachment::resolveMimeType($file),
                         'file_size_bytes' => $file->getSize(),
                     ]);
                 }
@@ -602,7 +602,7 @@ class TmaTicketController extends Controller
                         'uploaded_by_id' => $user->id,
                         'original_filename' => $file->getClientOriginalName(),
                         'storage_path' => $storagePath,
-                        'mime_type' => $file->getMimeType() ?? 'application/octet-stream',
+                        'mime_type' => TicketAttachment::resolveMimeType($file),
                         'file_size_bytes' => $file->getSize(),
                     ]);
                 }
@@ -755,11 +755,14 @@ class TmaTicketController extends Controller
         }
 
         // Stream audio inline with HTTP Range support (required for iOS Safari <audio> playback)
-        if (str_starts_with($attachment->mime_type, 'audio/')) {
+        if ($attachment->isAudio()) {
             $fullPath = Storage::disk('attachments')->path($attachment->storage_path);
+            $streamMime = str_starts_with(strtolower((string) $attachment->mime_type), 'audio/')
+                ? $attachment->mime_type
+                : 'audio/webm';
             if (is_file($fullPath)) {
                 return response()->file($fullPath, [
-                    'Content-Type' => $attachment->mime_type,
+                    'Content-Type' => $streamMime,
                     'Content-Disposition' => 'inline; filename="'.$attachment->original_filename.'"',
                     'Accept-Ranges' => 'bytes',
                     'Cache-Control' => 'private, max-age=86400, stale-while-revalidate=604800',
@@ -770,7 +773,7 @@ class TmaTicketController extends Controller
                 $attachment->storage_path,
                 $attachment->original_filename,
                 [
-                    'Content-Type' => $attachment->mime_type,
+                    'Content-Type' => $streamMime,
                     'Content-Disposition' => 'inline; filename="'.$attachment->original_filename.'"',
                     'Cache-Control' => 'private, max-age=86400, stale-while-revalidate=604800',
                 ]

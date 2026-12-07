@@ -185,5 +185,20 @@ class TicketChatLivewireTest extends TestCase
         $lastMessage = end($messages);
         $this->assertTrue($lastMessage['attachments'][0]['is_audio']);
         $this->assertEquals('voice_note.webm', $lastMessage['attachments'][0]['original_filename']);
+
+        // Also verify voice_*.webm files stored with video/webm MIME (from PHP finfo) still render as audio
+        $videoWebmVoice = UploadedFile::fake()->create('voice_123456.webm', 80, 'video/webm');
+        $this->actingAs($this->requesterUser, 'tma')
+            ->postJson("/tma/api/tickets/{$this->ticket->id}/messages", [
+                'attachments' => [$videoWebmVoice],
+            ])
+            ->assertOk();
+
+        $showResponse2 = $this->actingAs($this->requesterUser, 'tma')
+            ->getJson("/tma/api/tickets/{$this->ticket->id}")
+            ->assertOk();
+        $messages2 = $showResponse2->json('messages');
+        $lastMessage2 = end($messages2);
+        $this->assertTrue($lastMessage2['attachments'][0]['is_audio']);
     }
 }

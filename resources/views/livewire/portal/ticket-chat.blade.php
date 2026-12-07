@@ -224,8 +224,8 @@
                             <!-- Photo & Audio Attachments -->
                             @php
                                 $images = $msg->attachments->filter(fn($a) => str_starts_with($a->mime_type, 'image/'));
-                                $audios = $msg->attachments->filter(fn($a) => str_starts_with($a->mime_type, 'audio/'));
-                                $nonImages = $msg->attachments->filter(fn($a) => !str_starts_with($a->mime_type, 'image/') && !str_starts_with($a->mime_type, 'audio/'));
+                                $audios = $msg->attachments->filter(fn($a) => $a->isAudio());
+                                $nonImages = $msg->attachments->filter(fn($a) => !str_starts_with($a->mime_type, 'image/') && !$a->isAudio());
                             @endphp
 
                             @if($images->isNotEmpty())
@@ -340,8 +340,8 @@
 
                         @php
                             $images = $msg->attachments->filter(fn($a) => str_starts_with($a->mime_type, 'image/'));
-                            $audios = $msg->attachments->filter(fn($a) => str_starts_with($a->mime_type, 'audio/'));
-                            $nonImages = $msg->attachments->filter(fn($a) => !str_starts_with($a->mime_type, 'image/') && !str_starts_with($a->mime_type, 'audio/'));
+                            $audios = $msg->attachments->filter(fn($a) => $a->isAudio());
+                            $nonImages = $msg->attachments->filter(fn($a) => !str_starts_with($a->mime_type, 'image/') && !$a->isAudio());
                         @endphp
 
                         <!-- Photos -->
@@ -467,8 +467,8 @@
 
                             @php
                                 $images = $msg->attachments->filter(fn($a) => str_starts_with($a->mime_type, 'image/'));
-                                $audios = $msg->attachments->filter(fn($a) => str_starts_with($a->mime_type, 'audio/'));
-                                $nonImages = $msg->attachments->filter(fn($a) => !str_starts_with($a->mime_type, 'image/') && !str_starts_with($a->mime_type, 'audio/'));
+                                $audios = $msg->attachments->filter(fn($a) => $a->isAudio());
+                                $nonImages = $msg->attachments->filter(fn($a) => !str_starts_with($a->mime_type, 'image/') && !$a->isAudio());
                             @endphp
 
                             <!-- Photos -->
