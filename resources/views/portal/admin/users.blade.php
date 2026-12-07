@@ -466,258 +466,294 @@
     <!-- 2. CREATE TMA EMPLOYEE MODAL               -->
     <!-- ========================================== -->
     <template x-teleport="body">
-    <div x-show="createTmaModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4" x-cloak>
-        <div @click.away="createTmaModal = false" class="bg-white rounded-3xl max-w-xl w-full shadow-2xl shadow-slate-950/40 ring-1 ring-slate-900/5 p-6 sm:p-7 space-y-4 max-h-[92vh] overflow-y-auto">
-            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-                <div class="flex items-center space-x-2.5">
-                    <span class="text-2xl">📱</span>
+    <div x-show="createTmaModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 sm:p-6" x-cloak>
+        <div @click.away="createTmaModal = false" class="bg-white rounded-3xl max-w-4xl w-full shadow-2xl shadow-slate-950/40 ring-1 ring-slate-900/5 border border-slate-100 flex flex-col max-h-[92vh] overflow-hidden">
+            <!-- Fixed Header -->
+            <div class="px-5 py-4 sm:px-6 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between shrink-0">
+                <div class="flex items-center space-x-3.5">
+                    <div class="w-10 h-10 rounded-2xl bg-blue-600 text-white font-bold text-base flex items-center justify-center shadow-xs shrink-0">
+                        📱
+                    </div>
                     <div>
-                        <h3 class="text-base font-bold text-slate-900">Register TMA Employee / Requester</h3>
-                        <p class="text-[11px] text-slate-500">Pre-register company employee for Telegram Mini App & department approval routing.</p>
+                        <div class="flex items-center space-x-2">
+                            <h3 class="text-base sm:text-lg font-bold text-slate-900">Register TMA Employee / Requester</h3>
+                            <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700 border border-blue-200">
+                                Requester Role
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-0.5">Pre-register company employee for Telegram Mini App &amp; department approval routing.</p>
                     </div>
                 </div>
-                <button type="button" @click="createTmaModal = false" class="text-slate-400 hover:text-slate-600 text-sm font-bold">✕</button>
+                <button type="button" @click="createTmaModal = false" class="text-slate-400 hover:text-slate-700 p-2 rounded-xl hover:bg-slate-200/60 transition cursor-pointer">
+                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
             </div>
-            
-            <form method="POST" action="{{ route('portal.admin.users.tma.store') }}" class="space-y-4">
+
+            <form method="POST" action="{{ route('portal.admin.users.tma.store') }}" class="flex flex-col flex-1 overflow-hidden">
                 @csrf
 
-                <!-- Row 1: Name & Email -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div>
-                        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Full Name</label>
-                        <input type="text" name="name" required placeholder="e.g. Sokha Chan" class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500">
-                    </div>
-                    <div>
-                        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Corporate Email</label>
-                        <input type="email" name="email" required placeholder="e.g. sokha.chan@cbvh.com.kh" class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500">
-                    </div>
-                </div>
+                <!-- Scrollable Body -->
+                <div class="p-5 sm:p-6 space-y-4 overflow-y-auto flex-1">
+                    <!-- 2-Column Balanced Grid -->
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
 
-                <!-- Row 2: Employee Code & Phone -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div>
-                        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Employee ID Code</label>
-                        <input type="text" name="employee_code" required placeholder="e.g. EMP-1009" class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono font-bold uppercase">
-                        <p class="text-[10px] text-slate-400 mt-0.5">Used for Telegram Mini App account link matching.</p>
-                    </div>
-                    <div>
-                        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Phone Number (Optional)</label>
-                        <input type="text" name="phone" placeholder="e.g. +855 12 333 444" class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500">
-                    </div>
-                </div>
+                        <!-- Left Panel: Identity & Access -->
+                        <div class="p-4 sm:p-5 bg-slate-50/70 rounded-2xl border border-slate-200/80 flex flex-col justify-between space-y-3.5">
+                            <div>
+                                <div class="flex items-center justify-between border-b border-slate-200/70 pb-2.5 mb-3.5">
+                                    <span class="text-xs font-extrabold text-slate-700 uppercase tracking-wider flex items-center space-x-1.5">
+                                        <span>👤</span>
+                                        <span>Identity &amp; Contact</span>
+                                    </span>
+                                    <span class="text-[10px] text-slate-400 font-medium">Credentials &amp; Login</span>
+                                </div>
 
-                <!-- Row 3: Department & Branch (Wide 2-Column Section) -->
-                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-extrabold text-slate-700 uppercase tracking-wider flex items-center space-x-1">
-                            <span>🏢</span>
-                            <span>Organization Placement</span>
-                        </span>
-                        <a href="{{ route('portal.admin.organization') }}" target="_blank" class="text-[10px] text-indigo-600 hover:text-indigo-800 font-bold hover:underline flex items-center space-x-0.5">
-                            <span>⚙️ Manage Depts & Branches</span>
-                            <span>↗</span>
-                        </a>
-                    </div>
-                    
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
-                        <div>
-                            <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Department</label>
-                            <select name="department_id" x-model="createDeptId" required class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
-                                @foreach($departments as $dept)
-                                    <option value="{{ $dept->id }}">{{ $dept->name }} ({{ $dept->code }})</option>
-                                @endforeach
-                            </select>
-                            <p class="text-[10px] text-slate-400 mt-0.5">Directs HOD service request approvals.</p>
-                        </div>
-                        <div>
-                            <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Branch / Location</label>
-                            <select name="branch_id" x-model="createBranchId" required class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
-                                @foreach($branches as $branch)
-                                    <option value="{{ $branch->id }}">{{ $branch->name }} ({{ $branch->code }})</option>
-                                @endforeach
-                            </select>
-                            <p class="text-[10px] text-slate-400 mt-0.5">Physical office for equipment support.</p>
-                        </div>
-                    </div>
-
-                    <!-- Direct Line Manager / Team Leader (Option B) -->
-                    <div class="space-y-1.5">
-                        <div class="flex items-center justify-between">
-                            <label class="block text-[11px] font-bold text-slate-600 uppercase">Direct Line Manager / Team Leader (Level 1 Approver)</label>
-                            
-                            <!-- Smart Scope Toggle -->
-                            <div class="flex items-center space-x-1 text-[10px] font-bold">
-                                <span class="text-slate-400">Show:</span>
-                                <button type="button" 
-                                        @click="createManagerScope = 'same'"
-                                        :class="createManagerScope === 'same' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
-                                        class="px-2 py-0.5 rounded-lg transition cursor-pointer">
-                                    🎯 Same Dept &amp; Branch (<span x-text="getSameCount(createDeptId, createBranchId)"></span>)
-                                </button>
-                                <button type="button" 
-                                        @click="createManagerScope = 'all'"
-                                        :class="createManagerScope === 'all' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
-                                        class="px-2 py-0.5 rounded-lg transition cursor-pointer">
-                                    🌐 All Company (<span x-text="candidates.length"></span>)
-                                </button>
-                            </div>
-                        </div>
-
-                        <!-- Hidden input bound to form submission -->
-                        <input type="hidden" name="line_manager_user_id" :value="createManagerId">
-
-                        <!-- Selected State Card -->
-                        <template x-if="createManagerId && getSelectedManager(createManagerId)">
-                            <div class="p-2.5 bg-blue-50/70 border border-blue-200 rounded-2xl flex items-center justify-between">
-                                <div class="flex items-center space-x-2.5 truncate">
-                                    <div class="w-8 h-8 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center shrink-0" 
-                                         x-text="getSelectedManager(createManagerId)?.initials"></div>
-                                    <div class="truncate">
-                                        <div class="flex items-center space-x-1.5">
-                                            <span class="text-xs font-bold text-slate-900 truncate" x-text="getSelectedManager(createManagerId)?.name"></span>
-                                            <span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-blue-100 text-blue-700 font-bold" 
-                                                  x-text="getSelectedManager(createManagerId)?.dept_code || 'STAFF'"></span>
-                                            <span class="text-[9px] px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold" 
-                                                  x-text="getSelectedManager(createManagerId)?.branch_code || 'HQ'"></span>
-                                        </div>
-                                        <div class="text-[10px] text-slate-500 truncate" x-text="getSelectedManager(createManagerId)?.email"></div>
+                                <!-- Name & Email -->
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Full Name <span class="text-rose-500">*</span></label>
+                                        <input type="text" name="name" required placeholder="e.g. Sokha Chan" class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                    </div>
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Corporate Email <span class="text-rose-500">*</span></label>
+                                        <input type="email" name="email" required placeholder="e.g. sokha.chan@cbvh.com.kh" class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
                                     </div>
                                 </div>
-                                <div class="flex items-center space-x-1 shrink-0">
-                                    <button type="button" 
-                                            @click="createManagerDropdownOpen = !createManagerDropdownOpen"
-                                            class="text-xs text-blue-600 hover:text-blue-800 font-bold px-2 py-1 rounded-lg hover:bg-blue-100 transition cursor-pointer">
-                                        Change
-                                    </button>
-                                    <button type="button" 
-                                            @click="createManagerId = ''; createManagerSearch = ''"
-                                            class="text-xs text-rose-500 hover:text-rose-700 font-bold px-2 py-1 rounded-lg hover:bg-rose-50 transition cursor-pointer" title="Reset to Auto Fallback">
-                                        ✕ Clear
-                                    </button>
-                                </div>
-                            </div>
-                        </template>
 
-                        <!-- Unselected / Auto Fallback State -->
-                        <template x-if="!createManagerId">
-                            <div class="relative">
-                                <div @click="createManagerDropdownOpen = true" 
-                                     class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white hover:border-blue-400 cursor-pointer flex items-center justify-between shadow-2xs">
-                                    <div class="flex items-center space-x-2 text-slate-500 font-medium truncate">
-                                        <span class="text-amber-500 font-bold">⚡</span>
-                                        <span class="truncate">Auto (Department Approver Card Fallback)</span>
+                                <!-- Employee Code & Phone -->
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Employee ID Code <span class="text-rose-500">*</span></label>
+                                        <input type="text" name="employee_code" required placeholder="e.g. EMP-1009" class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono font-bold uppercase">
+                                        <p class="text-[10px] text-slate-400 mt-0.5">Used for TMA account link matching.</p>
                                     </div>
-                                    <span class="text-xs text-slate-400">🔍 Select Manager ▾</span>
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Phone Number (Optional)</label>
+                                        <input type="text" name="phone" placeholder="e.g. +855 12 333 444" class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                    </div>
+                                </div>
+
+                                <!-- Telegram Username & Web Login Password -->
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Telegram Username (Optional)</label>
+                                        <input type="text" name="telegram_username" placeholder="e.g. chan_sokha" class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                        <p class="text-[10px] text-slate-400 mt-0.5">Pre-binds Telegram account.</p>
+                                    </div>
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Web Login Password</label>
+                                        <input type="text" name="password" placeholder="Default: Password123!" class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                        <p class="text-[10px] text-slate-400 mt-0.5">Used for TMA web login fallback.</p>
+                                    </div>
                                 </div>
                             </div>
-                        </template>
+                        </div>
 
-                        <!-- Searchable Dropdown Combobox -->
-                        <div x-show="createManagerDropdownOpen" 
-                             @click.away="createManagerDropdownOpen = false" 
-                             class="relative z-50 mt-1.5 bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden" 
-                             x-cloak>
-                            
-                            <!-- Live Search Box inside Combobox -->
-                            <div class="p-2 border-b border-slate-100 bg-slate-50/50 flex items-center space-x-2">
-                                <div class="relative w-full">
-                                    <span class="absolute left-2.5 top-2 text-slate-400 text-xs">🔍</span>
-                                    <input type="text"
-                                           x-model="createManagerSearch"
-                                           placeholder="Type name, email, or code to filter..."
-                                           class="w-full text-xs pl-7 pr-7 py-1.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
-                                    <button type="button" x-show="createManagerSearch" @click="createManagerSearch = ''" class="absolute right-2 top-1.5 text-xs text-slate-400 hover:text-slate-600">✕</button>
+                        <!-- Right Panel: Organization Placement -->
+                        <div class="p-4 sm:p-5 bg-slate-50/70 rounded-2xl border border-slate-200/80 flex flex-col justify-between space-y-3.5">
+                            <div>
+                                <div class="flex items-center justify-between border-b border-slate-200/70 pb-2.5 mb-3.5">
+                                    <span class="text-xs font-extrabold text-slate-700 uppercase tracking-wider flex items-center space-x-1.5">
+                                        <span>🏢</span>
+                                        <span>Organization Placement</span>
+                                    </span>
+                                    <a href="{{ route('portal.admin.organization') }}" target="_blank" class="text-[10px] text-indigo-600 hover:text-indigo-800 font-bold hover:underline flex items-center space-x-0.5">
+                                        <span>⚙️ Manage Depts &amp; Branches</span>
+                                        <span>↗</span>
+                                    </a>
                                 </div>
-                            </div>
 
-                            <!-- Options List -->
-                            <div class="max-h-56 overflow-y-auto divide-y divide-slate-100 p-1">
-                                <!-- Option 0: Auto Fallback Option -->
-                                <div @click="createManagerId = ''; createManagerDropdownOpen = false; createManagerSearch = ''"
-                                     class="p-2 hover:bg-amber-50/80 rounded-xl cursor-pointer flex items-center justify-between transition"
-                                     :class="!createManagerId ? 'bg-amber-50/60 font-bold' : ''">
-                                    <div class="flex items-center space-x-2 truncate">
-                                        <span class="text-amber-500">⚡</span>
-                                        <div>
-                                            <div class="text-xs font-bold text-slate-800">-- Auto (Department Approver Card Fallback) --</div>
-                                            <div class="text-[10px] text-slate-400">Routes to department's configured Team Leader / HOD</div>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3.5">
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Department</label>
+                                        <select name="department_id" x-model="createDeptId" required class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
+                                            @foreach($departments as $dept)
+                                                <option value="{{ $dept->id }}">{{ $dept->name }} ({{ $dept->code }})</option>
+                                            @endforeach
+                                        </select>
+                                        <p class="text-[10px] text-slate-400 mt-0.5">Directs HOD service request approvals.</p>
+                                    </div>
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Branch / Location</label>
+                                        <select name="branch_id" x-model="createBranchId" required class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
+                                            @foreach($branches as $branch)
+                                                <option value="{{ $branch->id }}">{{ $branch->name }} ({{ $branch->code }})</option>
+                                            @endforeach
+                                        </select>
+                                        <p class="text-[10px] text-slate-400 mt-0.5">Physical office for equipment support.</p>
+                                    </div>
+                                </div>
+
+                                <!-- Direct Line Manager / Team Leader (Option B) -->
+                                <div class="space-y-1.5">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase">Direct Line Manager / Team Leader</label>
+
+                                        <!-- Smart Scope Toggle -->
+                                        <div class="flex items-center space-x-1 text-[10px] font-bold shrink-0">
+                                            <span class="text-slate-400">Show:</span>
+                                            <button type="button"
+                                                    @click="createManagerScope = 'same'"
+                                                    :class="createManagerScope === 'same' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+                                                    class="px-2 py-0.5 rounded-lg transition cursor-pointer">
+                                                🎯 Same (<span x-text="getSameCount(createDeptId, createBranchId)"></span>)
+                                            </button>
+                                            <button type="button"
+                                                    @click="createManagerScope = 'all'"
+                                                    :class="createManagerScope === 'all' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+                                                    class="px-2 py-0.5 rounded-lg transition cursor-pointer">
+                                                🌐 All (<span x-text="candidates.length"></span>)
+                                            </button>
                                         </div>
                                     </div>
-                                    <template x-if="!createManagerId">
-                                        <span class="text-amber-600 font-bold text-xs">✓ Active</span>
-                                    </template>
-                                </div>
 
-                                <!-- List of Filtered Candidates -->
-                                <template x-for="candidate in getFilteredManagers(createManagerSearch, createDeptId, createBranchId, createManagerScope)" :key="candidate.id">
-                                    <div @click="createManagerId = candidate.id; createManagerDropdownOpen = false; createManagerSearch = ''"
-                                         class="p-2 hover:bg-blue-50/80 rounded-xl cursor-pointer flex items-center justify-between transition"
-                                         :class="createManagerId == candidate.id ? 'bg-blue-50 font-bold' : ''">
-                                        <div class="flex items-center space-x-2.5 truncate">
-                                            <div class="w-7 h-7 rounded-full bg-slate-800 text-white font-bold text-[10px] flex items-center justify-center shrink-0" 
-                                                 x-text="candidate.initials"></div>
-                                            <div class="truncate">
-                                                <div class="flex items-center space-x-1.5">
-                                                    <span class="text-xs font-bold text-slate-900 truncate" x-text="candidate.name"></span>
-                                                    <span class="text-[9px] font-mono px-1 py-0.2 rounded bg-blue-50 text-blue-700 border border-blue-200" 
-                                                          x-text="candidate.dept_code || 'STAFF'"></span>
-                                                    <span class="text-[9px] px-1 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200" 
-                                                          x-text="candidate.branch_code || 'HQ'"></span>
+                                    <!-- Hidden input bound to form submission -->
+                                    <input type="hidden" name="line_manager_user_id" :value="createManagerId">
+
+                                    <!-- Selected State Card -->
+                                    <template x-if="createManagerId && getSelectedManager(createManagerId)">
+                                        <div class="p-2.5 bg-blue-50/70 border border-blue-200 rounded-2xl flex items-center justify-between">
+                                            <div class="flex items-center space-x-2.5 truncate">
+                                                <div class="w-8 h-8 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center shrink-0"
+                                                     x-text="getSelectedManager(createManagerId)?.initials"></div>
+                                                <div class="truncate">
+                                                    <div class="flex items-center space-x-1.5">
+                                                        <span class="text-xs font-bold text-slate-900 truncate" x-text="getSelectedManager(createManagerId)?.name"></span>
+                                                        <span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-blue-100 text-blue-700 font-bold"
+                                                              x-text="getSelectedManager(createManagerId)?.dept_code || 'STAFF'"></span>
+                                                        <span class="text-[9px] px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold"
+                                                              x-text="getSelectedManager(createManagerId)?.branch_code || 'HQ'"></span>
+                                                    </div>
+                                                    <div class="text-[10px] text-slate-500 truncate" x-text="getSelectedManager(createManagerId)?.email"></div>
                                                 </div>
-                                                <div class="text-[10px] text-slate-400 truncate" x-text="candidate.employee_code ? (candidate.employee_code + (candidate.roles ? ' • ' + candidate.roles : '')) : (candidate.roles || '')"></div>
+                                            </div>
+                                            <div class="flex items-center space-x-1 shrink-0">
+                                                <button type="button"
+                                                        @click="createManagerDropdownOpen = !createManagerDropdownOpen"
+                                                        class="text-xs text-blue-600 hover:text-blue-800 font-bold px-2 py-1 rounded-lg hover:bg-blue-100 transition cursor-pointer">
+                                                    Change
+                                                </button>
+                                                <button type="button"
+                                                        @click="createManagerId = ''; createManagerSearch = ''"
+                                                        class="text-xs text-rose-500 hover:text-rose-700 font-bold px-2 py-1 rounded-lg hover:bg-rose-50 transition cursor-pointer" title="Reset to Auto Fallback">
+                                                    ✕ Clear
+                                                </button>
                                             </div>
                                         </div>
-                                        <template x-if="createManagerId == candidate.id">
-                                            <span class="text-blue-600 font-bold text-xs shrink-0">✓ Selected</span>
-                                        </template>
-                                    </div>
-                                </template>
+                                    </template>
 
-                                <!-- Empty State inside Combobox -->
-                                <div x-show="getFilteredManagers(createManagerSearch, createDeptId, createBranchId, createManagerScope).length === 0" 
-                                     class="py-4 text-center text-xs text-slate-400 space-y-1">
-                                    <div>No candidates found in this scope.</div>
-                                    <button type="button" @click="createManagerScope = 'all'; createManagerSearch = ''" class="text-blue-600 font-bold hover:underline text-[11px]">
-                                        🌐 Switch to All Company candidates
-                                    </button>
+                                    <!-- Unselected / Auto Fallback State -->
+                                    <template x-if="!createManagerId">
+                                        <div class="relative">
+                                            <div @click="createManagerDropdownOpen = true"
+                                                 class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white hover:border-blue-400 cursor-pointer flex items-center justify-between shadow-2xs">
+                                                <div class="flex items-center space-x-2 text-slate-500 font-medium truncate">
+                                                    <span class="text-amber-500 font-bold">⚡</span>
+                                                    <span class="truncate">Auto (Department Approver Card Fallback)</span>
+                                                </div>
+                                                <span class="text-xs text-slate-400 shrink-0">🔍 Select Manager ▾</span>
+                                            </div>
+                                        </div>
+                                    </template>
+
+                                    <!-- Searchable Dropdown Combobox -->
+                                    <div x-show="createManagerDropdownOpen"
+                                         @click.away="createManagerDropdownOpen = false"
+                                         class="relative z-50 mt-1.5 bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden"
+                                         x-cloak>
+
+                                        <!-- Live Search Box inside Combobox -->
+                                        <div class="p-2 border-b border-slate-100 bg-slate-50/50 flex items-center space-x-2">
+                                            <div class="relative w-full">
+                                                <span class="absolute left-2.5 top-2 text-slate-400 text-xs">🔍</span>
+                                                <input type="text"
+                                                       x-model="createManagerSearch"
+                                                       placeholder="Type name, email, or code to filter..."
+                                                       class="w-full text-xs pl-7 pr-7 py-1.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                                <button type="button" x-show="createManagerSearch" @click="createManagerSearch = ''" class="absolute right-2 top-1.5 text-xs text-slate-400 hover:text-slate-600">✕</button>
+                                            </div>
+                                        </div>
+
+                                        <!-- Options List -->
+                                        <div class="max-h-48 overflow-y-auto divide-y divide-slate-100 p-1">
+                                            <!-- Option 0: Auto Fallback Option -->
+                                            <div @click="createManagerId = ''; createManagerDropdownOpen = false; createManagerSearch = ''"
+                                                 class="p-2 hover:bg-amber-50/80 rounded-xl cursor-pointer flex items-center justify-between transition"
+                                                 :class="!createManagerId ? 'bg-amber-50/60 font-bold' : ''">
+                                                <div class="flex items-center space-x-2 truncate">
+                                                    <span class="text-amber-500">⚡</span>
+                                                    <div>
+                                                        <div class="text-xs font-bold text-slate-800">-- Auto (Department Approver Card Fallback) --</div>
+                                                        <div class="text-[10px] text-slate-400">Routes to department's configured Team Leader / HOD</div>
+                                                    </div>
+                                                </div>
+                                                <template x-if="!createManagerId">
+                                                    <span class="text-amber-600 font-bold text-xs">✓ Active</span>
+                                                </template>
+                                            </div>
+
+                                            <!-- List of Filtered Candidates -->
+                                            <template x-for="candidate in getFilteredManagers(createManagerSearch, createDeptId, createBranchId, createManagerScope)" :key="candidate.id">
+                                                <div @click="createManagerId = candidate.id; createManagerDropdownOpen = false; createManagerSearch = ''"
+                                                     class="p-2 hover:bg-blue-50/80 rounded-xl cursor-pointer flex items-center justify-between transition"
+                                                     :class="createManagerId == candidate.id ? 'bg-blue-50 font-bold' : ''">
+                                                    <div class="flex items-center space-x-2.5 truncate">
+                                                        <div class="w-7 h-7 rounded-full bg-slate-800 text-white font-bold text-[10px] flex items-center justify-center shrink-0"
+                                                             x-text="candidate.initials"></div>
+                                                        <div class="truncate">
+                                                            <div class="flex items-center space-x-1.5">
+                                                                <span class="text-xs font-bold text-slate-900 truncate" x-text="candidate.name"></span>
+                                                                <span class="text-[9px] font-mono px-1 py-0.2 rounded bg-blue-50 text-blue-700 border border-blue-200"
+                                                                      x-text="candidate.dept_code || 'STAFF'"></span>
+                                                                <span class="text-[9px] px-1 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                                                      x-text="candidate.branch_code || 'HQ'"></span>
+                                                            </div>
+                                                            <div class="text-[10px] text-slate-400 truncate" x-text="candidate.employee_code ? (candidate.employee_code + (candidate.roles ? ' • ' + candidate.roles : '')) : (candidate.roles || '')"></div>
+                                                        </div>
+                                                    </div>
+                                                    <template x-if="createManagerId == candidate.id">
+                                                        <span class="text-blue-600 font-bold text-xs shrink-0">✓ Selected</span>
+                                                    </template>
+                                                </div>
+                                            </template>
+
+                                            <!-- Empty State inside Combobox -->
+                                            <div x-show="getFilteredManagers(createManagerSearch, createDeptId, createBranchId, createManagerScope).length === 0"
+                                                 class="py-4 text-center text-xs text-slate-400 space-y-1">
+                                                <div>No candidates found in this scope.</div>
+                                                <button type="button" @click="createManagerScope = 'all'; createManagerSearch = ''" class="text-blue-600 font-bold hover:underline text-[11px]">
+                                                    🌐 Switch to All Company candidates
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <p class="text-[10px] text-slate-400">Option B: Service requests from this employee route directly to this Team Leader for Level 1 review.</p>
                                 </div>
                             </div>
                         </div>
-                        <p class="text-[10px] text-slate-400">Option B: Service requests from this employee route directly to this Team Leader for Level 1 review.</p>
+                    </div>
+
+                    <!-- Compact Info Strip -->
+                    <div class="px-4 py-2.5 bg-blue-50/70 rounded-2xl border border-blue-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-blue-800">
+                        <div class="flex items-center space-x-2">
+                            <span class="text-sm shrink-0">ℹ️</span>
+                            <span><strong>Standard TMA Account:</strong> Created with the <strong>Requester</strong> role for Telegram service requests.</span>
+                        </div>
+                        <a href="{{ url('portal/admin/approvers') }}" class="underline font-bold text-blue-700 hover:text-blue-950 shrink-0">
+                            Configure in Approvers &amp; Levels ↗
+                        </a>
                     </div>
                 </div>
 
-                <!-- Row 4: Account Role & Approver Routing Info -->
-                <div class="p-3.5 bg-blue-50/70 rounded-2xl border border-blue-100 flex items-start space-x-3">
-                    <span class="text-xl">ℹ️</span>
-                    <div>
-                        <div class="text-xs font-bold text-blue-900">Standard TMA Account: Requester</div>
-                        <p class="text-[11px] text-blue-700 mt-0.5 leading-relaxed">
-                            New company employees are created with the <strong>Requester</strong> role to submit service requests via Telegram.
-                            To grant approval authority (Team Leader, Supervisor, or Dept Manager), configure an approver card in the 
-                            <a href="{{ url('portal/admin/approvers') }}" class="underline font-bold text-blue-800 hover:text-blue-950">Approvers &amp; Levels</a> tab or select a Direct Line Manager above.
-                        </p>
+                <!-- Fixed Footer -->
+                <div class="px-5 py-3.5 sm:px-6 border-t border-slate-100 bg-slate-50/60 flex items-center justify-between shrink-0">
+                    <span class="text-[11px] text-slate-400 hidden sm:inline">Default password is <code class="font-mono text-slate-600">Password123!</code> if left blank.</span>
+                    <div class="flex items-center space-x-2.5 ml-auto">
+                        <button type="button" @click="createTmaModal = false" class="px-4 py-2 text-xs text-slate-600 font-semibold hover:bg-slate-200/70 rounded-xl transition cursor-pointer">Cancel</button>
+                        <button type="submit" class="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs transition cursor-pointer">Save TMA Employee</button>
                     </div>
-                </div>
-
-                <!-- Row 5: Web Login Password & Telegram Username -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div>
-                        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Web Login Password</label>
-                        <input type="text" name="password" placeholder="Default: Password123!" class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500">
-                        <p class="text-[10px] text-slate-400 mt-0.5">Used for TMA web login if Telegram is down.</p>
-                    </div>
-                    <div>
-                        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Telegram Username (Optional)</label>
-                        <input type="text" name="telegram_username" placeholder="e.g. chan_sokha" class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500">
-                        <p class="text-[10px] text-slate-400 mt-0.5">Pre-binds Telegram account.</p>
-                    </div>
-                </div>
-
-                <div class="flex justify-end space-x-2 pt-3 border-t border-slate-100">
-                    <button type="button" @click="createTmaModal = false" class="px-4 py-2 text-xs text-slate-600 font-semibold hover:bg-slate-100 rounded-xl transition">Cancel</button>
-                    <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs transition">Save TMA Employee</button>
                 </div>
             </form>
         </div>
