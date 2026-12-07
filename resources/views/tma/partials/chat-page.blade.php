@@ -384,6 +384,7 @@
                                                             loadingAudio: false,
                                                             scrubbing: false,
                                                             blobUrl: null,
+                                                            loadPromise: null,
                                                             current: 0,
                                                             duration: 0,
                                                             speed: 1,
@@ -400,42 +401,57 @@
                                                                 this.speed = this.speeds[(idx + 1) % this.speeds.length];
                                                                 if (this.$refs.audio) this.$refs.audio.playbackRate = this.speed;
                                                             },
-                                                            async loadAudio(srcUrl) {
-                                                                const a = this.$refs.audio;
-                                                                if (!a || this.blobUrl) return true;
-                                                                this.loadingAudio = true;
+                                                            unlockAudio(a) {
+                                                                if (!a || this.blobUrl) return;
                                                                 try {
-                                                                    const res = await fetch(srcUrl, { credentials: 'same-origin' });
-                                                                    const blob = await res.blob();
-                                                                    this.blobUrl = URL.createObjectURL(blob);
-                                                                    try {
-                                                                        const AC = window.AudioContext || window.webkitAudioContext;
-                                                                        if (AC) {
-                                                                            const ctx = new AC();
-                                                                            const decoded = await ctx.decodeAudioData(await blob.slice(0).arrayBuffer());
-                                                                            if (decoded && isFinite(decoded.duration) && decoded.duration > 0) {
-                                                                                this.duration = decoded.duration;
-                                                                            }
-                                                                            ctx.close().catch(() => {});
+                                                                    a.src = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+                                                                    const p = a.play();
+                                                                    if (p && p.then) p.then(() => { a.pause(); a.currentTime = 0; }).catch(() => {});
+                                                                } catch (e) {}
+                                                            },
+                                                            decodeDuration(blob) {
+                                                                try {
+                                                                    const AC = window.AudioContext || window.webkitAudioContext;
+                                                                    if (!AC) return;
+                                                                    const ctx = new AC();
+                                                                    blob.slice(0).arrayBuffer().then(buf => ctx.decodeAudioData(buf)).then(decoded => {
+                                                                        if (decoded && isFinite(decoded.duration) && decoded.duration > 0) {
+                                                                            this.duration = decoded.duration;
                                                                         }
-                                                                    } catch (e) {}
-                                                                    a.src = this.blobUrl;
-                                                                    a.load();
-                                                                    await new Promise(resolve => {
-                                                                        const done = () => { a.removeEventListener('canplaythrough', done); resolve(); };
-                                                                        a.addEventListener('canplaythrough', done, { once: true });
-                                                                        setTimeout(done, 1200);
+                                                                        ctx.close().catch(() => {});
+                                                                    }).catch(() => { ctx.close().catch(() => {}); });
+                                                                } catch (e) {}
+                                                            },
+                                                            loadAudio(srcUrl) {
+                                                                if (this.blobUrl) return Promise.resolve(true);
+                                                                if (this.loadPromise) return this.loadPromise;
+                                                                const a = this.$refs.audio;
+                                                                this.loadingAudio = true;
+                                                                this.loadPromise = fetch(srcUrl, { credentials: 'same-origin' })
+                                                                    .then(res => {
+                                                                        if (!res.ok) throw new Error('HTTP ' + res.status);
+                                                                        return res.blob();
+                                                                    })
+                                                                    .then(blob => {
+                                                                        this.blobUrl = URL.createObjectURL(blob);
+                                                                        this.decodeDuration(blob);
+                                                                        if (a) {
+                                                                            a.src = this.blobUrl;
+                                                                            a.load();
+                                                                        }
+                                                                        this.loadingAudio = false;
+                                                                        return true;
+                                                                    })
+                                                                    .catch(() => {
+                                                                        this.loadingAudio = false;
+                                                                        this.loadPromise = null;
+                                                                        return false;
                                                                     });
-                                                                } catch (e) {
-                                                                    this.loadingAudio = false;
-                                                                    return false;
-                                                                }
-                                                                this.loadingAudio = false;
-                                                                return true;
+                                                                return this.loadPromise;
                                                             },
                                                             async toggle(srcUrl) {
                                                                 const a = this.$refs.audio;
-                                                                if (!a || this.loadingAudio) return;
+                                                                if (!a) return;
                                                                 if (this.playing) {
                                                                     a.pause();
                                                                     return;
@@ -443,7 +459,10 @@
                                                                 document.querySelectorAll('audio').forEach(el => {
                                                                     if (el !== a && !el.paused) el.pause();
                                                                 });
-                                                                if (!(await this.loadAudio(srcUrl))) return;
+                                                                if (!this.blobUrl) {
+                                                                    this.unlockAudio(a);
+                                                                    if (!(await this.loadAudio(srcUrl))) return;
+                                                                }
                                                                 a.playbackRate = this.speed;
                                                                 a.play().catch(() => {});
                                                             },
@@ -453,13 +472,14 @@
                                                             },
                                                             async startScrub(e, srcUrl) {
                                                                 const a = this.$refs.audio;
-                                                                if (!a || this.loadingAudio) return;
+                                                                if (!a) return;
                                                                 const el = e.currentTarget;
                                                                 const ratio = this.ratioFromEvent(e, el);
                                                                 if (!this.blobUrl) {
                                                                     document.querySelectorAll('audio').forEach(au => {
                                                                         if (au !== a && !au.paused) au.pause();
                                                                     });
+                                                                    this.unlockAudio(a);
                                                                     if (!(await this.loadAudio(srcUrl))) return;
                                                                     if (isFinite(this.duration) && this.duration > 0) {
                                                                         a.currentTime = ratio * this.duration;
@@ -488,6 +508,7 @@
                                                                 }
                                                             }
                                                         }"
+                                                        x-init="loadAudio(att.preview_url)"
                                                         class="flex items-center space-x-2.5 px-3 py-2.5 rounded-2xl rounded-tr-xs text-white shadow-sm"
                                                         style="background: linear-gradient(135deg, #0084ff 0%, #0066f6 100%); box-shadow: 0 2px 8px -1px rgba(0, 132, 255, 0.35);">
                                                         <audio x-ref="audio" preload="none"
@@ -635,6 +656,7 @@
                                                                 loadingAudio: false,
                                                                 scrubbing: false,
                                                                 blobUrl: null,
+                                                                loadPromise: null,
                                                                 current: 0,
                                                                 duration: 0,
                                                                 speed: 1,
@@ -651,42 +673,57 @@
                                                                     this.speed = this.speeds[(idx + 1) % this.speeds.length];
                                                                     if (this.$refs.audio) this.$refs.audio.playbackRate = this.speed;
                                                                 },
-                                                                async loadAudio(srcUrl) {
-                                                                    const a = this.$refs.audio;
-                                                                    if (!a || this.blobUrl) return true;
-                                                                    this.loadingAudio = true;
+                                                                unlockAudio(a) {
+                                                                    if (!a || this.blobUrl) return;
                                                                     try {
-                                                                        const res = await fetch(srcUrl, { credentials: 'same-origin' });
-                                                                        const blob = await res.blob();
-                                                                        this.blobUrl = URL.createObjectURL(blob);
-                                                                        try {
-                                                                            const AC = window.AudioContext || window.webkitAudioContext;
-                                                                            if (AC) {
-                                                                                const ctx = new AC();
-                                                                                const decoded = await ctx.decodeAudioData(await blob.slice(0).arrayBuffer());
-                                                                                if (decoded && isFinite(decoded.duration) && decoded.duration > 0) {
-                                                                                    this.duration = decoded.duration;
-                                                                                }
-                                                                                ctx.close().catch(() => {});
+                                                                        a.src = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+                                                                        const p = a.play();
+                                                                        if (p && p.then) p.then(() => { a.pause(); a.currentTime = 0; }).catch(() => {});
+                                                                    } catch (e) {}
+                                                                },
+                                                                decodeDuration(blob) {
+                                                                    try {
+                                                                        const AC = window.AudioContext || window.webkitAudioContext;
+                                                                        if (!AC) return;
+                                                                        const ctx = new AC();
+                                                                        blob.slice(0).arrayBuffer().then(buf => ctx.decodeAudioData(buf)).then(decoded => {
+                                                                            if (decoded && isFinite(decoded.duration) && decoded.duration > 0) {
+                                                                                this.duration = decoded.duration;
                                                                             }
-                                                                        } catch (e) {}
-                                                                        a.src = this.blobUrl;
-                                                                        a.load();
-                                                                        await new Promise(resolve => {
-                                                                            const done = () => { a.removeEventListener('canplaythrough', done); resolve(); };
-                                                                            a.addEventListener('canplaythrough', done, { once: true });
-                                                                            setTimeout(done, 1200);
+                                                                            ctx.close().catch(() => {});
+                                                                        }).catch(() => { ctx.close().catch(() => {}); });
+                                                                    } catch (e) {}
+                                                                },
+                                                                loadAudio(srcUrl) {
+                                                                    if (this.blobUrl) return Promise.resolve(true);
+                                                                    if (this.loadPromise) return this.loadPromise;
+                                                                    const a = this.$refs.audio;
+                                                                    this.loadingAudio = true;
+                                                                    this.loadPromise = fetch(srcUrl, { credentials: 'same-origin' })
+                                                                        .then(res => {
+                                                                            if (!res.ok) throw new Error('HTTP ' + res.status);
+                                                                            return res.blob();
+                                                                        })
+                                                                        .then(blob => {
+                                                                            this.blobUrl = URL.createObjectURL(blob);
+                                                                            this.decodeDuration(blob);
+                                                                            if (a) {
+                                                                                a.src = this.blobUrl;
+                                                                                a.load();
+                                                                            }
+                                                                            this.loadingAudio = false;
+                                                                            return true;
+                                                                        })
+                                                                        .catch(() => {
+                                                                            this.loadingAudio = false;
+                                                                            this.loadPromise = null;
+                                                                            return false;
                                                                         });
-                                                                    } catch (e) {
-                                                                        this.loadingAudio = false;
-                                                                        return false;
-                                                                    }
-                                                                    this.loadingAudio = false;
-                                                                    return true;
+                                                                    return this.loadPromise;
                                                                 },
                                                                 async toggle(srcUrl) {
                                                                     const a = this.$refs.audio;
-                                                                    if (!a || this.loadingAudio) return;
+                                                                    if (!a) return;
                                                                     if (this.playing) {
                                                                         a.pause();
                                                                         return;
@@ -694,7 +731,10 @@
                                                                     document.querySelectorAll('audio').forEach(el => {
                                                                         if (el !== a && !el.paused) el.pause();
                                                                     });
-                                                                    if (!(await this.loadAudio(srcUrl))) return;
+                                                                    if (!this.blobUrl) {
+                                                                        this.unlockAudio(a);
+                                                                        if (!(await this.loadAudio(srcUrl))) return;
+                                                                    }
                                                                     a.playbackRate = this.speed;
                                                                     a.play().catch(() => {});
                                                                 },
@@ -704,13 +744,14 @@
                                                                 },
                                                                 async startScrub(e, srcUrl) {
                                                                     const a = this.$refs.audio;
-                                                                    if (!a || this.loadingAudio) return;
+                                                                    if (!a) return;
                                                                     const el = e.currentTarget;
                                                                     const ratio = this.ratioFromEvent(e, el);
                                                                     if (!this.blobUrl) {
                                                                         document.querySelectorAll('audio').forEach(au => {
                                                                             if (au !== a && !au.paused) au.pause();
                                                                         });
+                                                                        this.unlockAudio(a);
                                                                         if (!(await this.loadAudio(srcUrl))) return;
                                                                         if (isFinite(this.duration) && this.duration > 0) {
                                                                             a.currentTime = ratio * this.duration;
@@ -739,6 +780,7 @@
                                                                     }
                                                                 }
                                                             }"
+                                                            x-init="loadAudio(att.preview_url)"
                                                             class="flex items-center space-x-2.5 px-3 py-2.5 rounded-2xl rounded-tl-xs bg-white border border-slate-200/90 shadow-xs">
                                                             <audio x-ref="audio" preload="none"
                                                                    @loadedmetadata="if (isFinite($refs.audio.duration) && $refs.audio.duration > 0) duration = $refs.audio.duration"
