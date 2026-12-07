@@ -538,9 +538,9 @@
                                 <!-- Telegram Username & Web Login Password -->
                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <div>
-                                        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Telegram Username (Optional)</label>
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Telegram Handle</label>
                                         <input type="text" name="telegram_username" placeholder="e.g. chan_sokha" class="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
-                                        <p class="text-[10px] text-slate-400 mt-0.5">Pre-binds Telegram account.</p>
+                                        <p class="text-[10px] text-slate-400 mt-0.5">Optional. Pre-binds Telegram account.</p>
                                     </div>
                                     <div>
                                         <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Web Login Password</label>
@@ -653,7 +653,7 @@
                                                     <span class="text-amber-500 font-bold">⚡</span>
                                                     <span class="truncate">Auto (Department Approver Card Fallback)</span>
                                                 </div>
-                                                <span class="text-xs text-slate-400 shrink-0">🔍 Select Manager ▾</span>
+                                                <span class="text-xs text-slate-400 shrink-0">🔍 Select ▾</span>
                                             </div>
                                         </div>
                                     </template>
