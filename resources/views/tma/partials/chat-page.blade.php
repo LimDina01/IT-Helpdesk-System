@@ -393,7 +393,14 @@
                                                             toggle() {
                                                                 const a = this.$refs.audio;
                                                                 if (!a) return;
-                                                                if (this.playing) { a.pause(); } else { a.play().catch(() => {}); }
+                                                                if (this.playing) {
+                                                                    a.pause();
+                                                                } else {
+                                                                    document.querySelectorAll('audio').forEach(el => {
+                                                                        if (el !== a && !el.paused) el.pause();
+                                                                    });
+                                                                    a.play().catch(() => {});
+                                                                }
                                                             },
                                                             seek(e) {
                                                                 const a = this.$refs.audio;
@@ -551,7 +558,14 @@
                                                                 toggle() {
                                                                     const a = this.$refs.audio;
                                                                     if (!a) return;
-                                                                    if (this.playing) { a.pause(); } else { a.play().catch(() => {}); }
+                                                                    if (this.playing) {
+                                                                        a.pause();
+                                                                    } else {
+                                                                        document.querySelectorAll('audio').forEach(el => {
+                                                                            if (el !== a && !el.paused) el.pause();
+                                                                        });
+                                                                        a.play().catch(() => {});
+                                                                    }
                                                                 },
                                                                 seek(e) {
                                                                     const a = this.$refs.audio;

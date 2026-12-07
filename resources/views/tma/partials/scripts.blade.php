@@ -1019,9 +1019,17 @@ function tmaApp() {
                 .then(data => {
                     if (!this.activeTicketModal || !this.selectedTicket) return;
                     const prevCount = this.messages ? this.messages.length : 0;
-                    const newCount = data.messages ? data.messages.length : 0;
+                    const incoming = data.messages || [];
+                    const newCount = incoming.length;
                     this.selectedTicket = data.ticket;
-                    this.messages = data.messages || [];
+                    if (newCount > prevCount) {
+                        const existingIds = new Set((this.messages || []).map(m => m.id));
+                        incoming.forEach(m => {
+                            if (!existingIds.has(m.id)) this.messages.push(m);
+                        });
+                    } else if (newCount < prevCount) {
+                        this.messages = incoming;
+                    }
                     if (newCount > prevCount) {
                         if (this.isNearBottom) {
                             this.scrollToBottom(true, true);
