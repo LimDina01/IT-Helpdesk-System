@@ -196,6 +196,24 @@
              style="background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);">
 
             @forelse($messages as $msg)
+                @php
+                    $prevMsg = $loop->index > 0 ? $messages->values()->get($loop->index - 1) : null;
+                    $nextMsg = !$loop->last ? $messages->values()->get($loop->index + 1) : null;
+                    $isSamePrev = $prevMsg
+                        && $msg->visibility !== 'system_event'
+                        && $prevMsg->visibility !== 'system_event'
+                        && $prevMsg->visibility === $msg->visibility
+                        && $prevMsg->sender_id === $msg->sender_id
+                        && $prevMsg->created_at->format('Y-m-d H:i') === $msg->created_at->format('Y-m-d H:i');
+                    $isSameNext = $nextMsg
+                        && $msg->visibility !== 'system_event'
+                        && $nextMsg->visibility !== 'system_event'
+                        && $nextMsg->visibility === $msg->visibility
+                        && $nextMsg->sender_id === $msg->sender_id
+                        && $nextMsg->created_at->format('Y-m-d H:i') === $msg->created_at->format('Y-m-d H:i');
+                    $isFirstInGroup = !$isSamePrev;
+                    $isLastInGroup = !$isSameNext;
+                @endphp
                 @if($msg->visibility === 'system_event')
                     <!-- System Event: Compact Centered Pill -->
                     <div class="flex justify-center my-2 select-none" wire:key="msg-{{ $msg->id }}">
@@ -316,13 +334,15 @@
                     </div>
                 @elseif($msg->sender && $msg->sender->isStaff())
                     <!-- IT Staff Message (Right-aligned Modern Messenger Pill) -->
-                    <div class="flex flex-col items-end w-full my-2 space-y-1.5" wire:key="msg-{{ $msg->id }}">
-                        <div class="flex items-center space-x-1.5 text-[10px] text-slate-400 pr-1 select-none">
-                            <span class="font-semibold text-blue-600">{{ $msg->sender?->name ?? 'System' }}</span>
-                            <span class="text-[8px] bg-blue-100 text-blue-700 font-bold px-1.5 py-0.2 rounded uppercase">IT Staff</span>
-                            <span>•</span>
-                            <span class="font-mono">{{ $msg->created_at->format('M d, H:i') }}</span>
-                        </div>
+                    <div class="flex flex-col items-end w-full space-y-1 {{ $isFirstInGroup ? 'mt-2.5' : 'mt-0.5' }} {{ $isLastInGroup ? 'mb-1' : 'mb-0' }}" wire:key="msg-{{ $msg->id }}">
+                        @if($isFirstInGroup)
+                            <div class="flex items-center space-x-1.5 text-[10px] text-slate-400 pr-1 select-none">
+                                <span class="font-semibold text-blue-600">{{ $msg->sender?->name ?? 'System' }}</span>
+                                <span class="text-[8px] bg-blue-100 text-blue-700 font-bold px-1.5 py-0.2 rounded uppercase">IT Staff</span>
+                                <span>•</span>
+                                <span class="font-mono">{{ $msg->created_at->format('M d, H:i') }}</span>
+                            </div>
+                        @endif
 
                         @php
                             $images = $msg->attachments->filter(fn($a) => str_starts_with($a->mime_type, 'image/'));
@@ -424,18 +444,24 @@
                     </div>
                 @else
                     <!-- Requester (Employee) Message (Left-aligned Modern Messenger Pill) -->
-                    <div class="flex items-start space-x-2.5 w-full my-2" wire:key="msg-{{ $msg->id }}">
-                        <div class="w-7 h-7 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center text-xs font-bold shrink-0 mt-1 shadow-2xs select-none">
-                            {{ strtoupper(substr($msg->sender?->name ?? 'U', 0, 1)) }}
-                        </div>
-
-                        <div class="flex flex-col items-start max-w-[85%] sm:max-w-[75%] space-y-1.5 min-w-0">
-                            <div class="flex items-center space-x-1.5 text-[10px] text-slate-400 pl-1 select-none">
-                                <span class="font-semibold text-slate-700">{{ $msg->sender?->name ?? 'Requester' }}</span>
-                                <span class="text-[8px] bg-slate-200 text-slate-700 font-bold px-1.5 py-0.2 rounded uppercase">Requester</span>
-                                <span>•</span>
-                                <span class="font-mono">{{ $msg->created_at->format('M d, H:i') }}</span>
+                    <div class="flex items-start space-x-2.5 w-full {{ $isFirstInGroup ? 'mt-2.5' : 'mt-0.5' }} {{ $isLastInGroup ? 'mb-1' : 'mb-0' }}" wire:key="msg-{{ $msg->id }}">
+                        @if($isFirstInGroup)
+                            <div class="w-7 h-7 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center text-xs font-bold shrink-0 mt-1 shadow-2xs select-none">
+                                {{ strtoupper(substr($msg->sender?->name ?? 'U', 0, 1)) }}
                             </div>
+                        @else
+                            <div class="w-7 shrink-0"></div>
+                        @endif
+
+                        <div class="flex flex-col items-start max-w-[85%] sm:max-w-[75%] space-y-1 min-w-0">
+                            @if($isFirstInGroup)
+                                <div class="flex items-center space-x-1.5 text-[10px] text-slate-400 pl-1 select-none">
+                                    <span class="font-semibold text-slate-700">{{ $msg->sender?->name ?? 'Requester' }}</span>
+                                    <span class="text-[8px] bg-slate-200 text-slate-700 font-bold px-1.5 py-0.2 rounded uppercase">Requester</span>
+                                    <span>•</span>
+                                    <span class="font-mono">{{ $msg->created_at->format('M d, H:i') }}</span>
+                                </div>
+                            @endif
 
                             @php
                                 $images = $msg->attachments->filter(fn($a) => str_starts_with($a->mime_type, 'image/'));

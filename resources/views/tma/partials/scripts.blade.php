@@ -2168,6 +2168,24 @@ function tmaApp() {
             return datePart.replace(/-/g, ' ');
         },
 
+        isSameMsgGroup(a, b) {
+            if (!a || !b) return false;
+            if (a.visibility === 'system_event' || b.visibility === 'system_event') return false;
+            return Boolean(a.is_me) === Boolean(b.is_me)
+                && (a.sender_name || '') === (b.sender_name || '')
+                && (a.created_at || '') === (b.created_at || '');
+        },
+
+        isFirstInGroup(idx) {
+            if (idx <= 0) return true;
+            return !this.isSameMsgGroup(this.messages[idx - 1], this.messages[idx]);
+        },
+
+        isLastInGroup(idx) {
+            if (!this.messages || idx >= this.messages.length - 1) return true;
+            return !this.isSameMsgGroup(this.messages[idx], this.messages[idx + 1]);
+        },
+
         formatBubbleTime(msg) {
             if (!msg || !msg.created_at) return '';
             const parts = msg.created_at.split(' ');

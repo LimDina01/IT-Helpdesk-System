@@ -331,7 +331,8 @@
                                 
                                 <!-- USER / SENT MESSAGE (Clean Messenger Layout) -->
                                 <template x-if="m.is_me">
-                                    <div class="flex flex-col items-end w-full space-y-1.5 my-1.5">
+                                    <div class="flex flex-col items-end w-full space-y-1"
+                                         :class="(isFirstInGroup(idx) ? 'mt-2 ' : 'mt-0.5 ') + (isLastInGroup(idx) ? 'mb-1' : 'mb-0')">
                                         
                                         <!-- 1. Standalone Borderless Photo Card(s) with Generous Aspect & HD Badge -->
                                         <template x-if="m.attachments && m.attachments.some(a => a.is_image)">
@@ -441,50 +442,60 @@
                                         </template>
 
                                         <!-- 4. Timestamp & Messenger "Seen" Receipt with Technician Mini Avatar -->
-                                        <div class="flex items-center justify-end space-x-1.5 text-[10px] text-slate-400 select-none pt-0.5 pr-0.5">
-                                            <span x-text="formatBubbleTime(m)"></span>
-                                            
-                                            <!-- Messenger-style "Seen" indicator on latest message -->
-                                            <template x-if="idx === messages.length - 1">
-                                                <div class="flex items-center space-x-1 pl-1">
-                                                    <template x-if="selectedTicket?.status !== 'submitted' && selectedTicket?.technician_name">
-                                                        <div class="flex items-center space-x-1">
-                                                            <span class="font-semibold text-slate-400 text-[10px]">Seen</span>
-                                                            <div class="w-3.5 h-3.5 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center text-[7px] font-bold shadow-2xs"
-                                                                 :title="'Seen by ' + selectedTicket.technician_name"
-                                                                 x-text="(selectedTicket.technician_name || 'IT').charAt(0).toUpperCase()">
+                                        <template x-if="isLastInGroup(idx) || idx === messages.length - 1">
+                                            <div class="flex items-center justify-end space-x-1.5 text-[10px] text-slate-400 select-none pt-0.5 pr-0.5">
+                                                <span x-text="formatBubbleTime(m)"></span>
+                                                
+                                                <!-- Messenger-style "Seen" indicator on latest message -->
+                                                <template x-if="idx === messages.length - 1">
+                                                    <div class="flex items-center space-x-1 pl-1">
+                                                        <template x-if="selectedTicket?.status !== 'submitted' && selectedTicket?.technician_name">
+                                                            <div class="flex items-center space-x-1">
+                                                                <span class="font-semibold text-slate-400 text-[10px]">Seen</span>
+                                                                <div class="w-3.5 h-3.5 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center text-[7px] font-bold shadow-2xs"
+                                                                     :title="'Seen by ' + selectedTicket.technician_name"
+                                                                     x-text="(selectedTicket.technician_name || 'IT').charAt(0).toUpperCase()">
+                                                                </div>
                                                             </div>
-                                                        </div>
-                                                    </template>
-                                                    <template x-if="selectedTicket?.status === 'submitted' || !selectedTicket?.technician_name">
-                                                        <span class="text-blue-500 font-medium">Sent ✔</span>
-                                                    </template>
-                                                </div>
-                                            </template>
-                                        </div>
+                                                        </template>
+                                                        <template x-if="selectedTicket?.status === 'submitted' || !selectedTicket?.technician_name">
+                                                            <span class="text-blue-500 font-medium">Sent ✔</span>
+                                                        </template>
+                                                    </div>
+                                                </template>
+                                            </div>
+                                        </template>
                                     </div>
                                 </template>
 
                                 <!-- RECEIVED / STAFF MESSAGE (Clean Messenger Layout) -->
                                 <template x-if="!m.is_me">
-                                    <div class="flex items-start space-x-2 w-full my-1.5">
-                                        <!-- Staff Avatar -->
-                                        <div class="w-7 h-7 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center text-xs font-bold shrink-0 mt-1 shadow-2xs"
-                                             x-text="(m.sender_name || 'IT').charAt(0).toUpperCase()">
-                                        </div>
+                                    <div class="flex items-start space-x-2 w-full"
+                                         :class="(isFirstInGroup(idx) ? 'mt-2 ' : 'mt-0.5 ') + (isLastInGroup(idx) ? 'mb-1' : 'mb-0')">
+                                        <!-- Staff Avatar (Only on first message in same-minute group) -->
+                                        <template x-if="isFirstInGroup(idx)">
+                                            <div class="w-7 h-7 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center text-xs font-bold shrink-0 mt-1 shadow-2xs"
+                                                 x-text="(m.sender_name || 'IT').charAt(0).toUpperCase()">
+                                            </div>
+                                        </template>
+                                        <template x-if="!isFirstInGroup(idx)">
+                                            <div class="w-7 shrink-0"></div>
+                                        </template>
 
                                         <!-- Staff Content Column -->
-                                        <div class="flex flex-col items-start max-w-[85%] sm:max-w-[78%] space-y-1.5 min-w-0">
-                                            <!-- Sender Name & Staff Badge -->
-                                            <div class="flex items-center space-x-1.5 text-[11px] font-bold text-slate-700 select-none pb-0.5 pl-1">
-                                                <span class="truncate" x-text="m.sender_name"></span>
-                                                <template x-if="m.is_staff">
-                                                    <span class="bg-blue-50 border border-blue-200/80 text-blue-700 text-[9px] px-1.5 py-0.2 rounded font-semibold uppercase tracking-wider">IT Staff</span>
-                                                </template>
-                                                <template x-if="!m.is_staff">
-                                                    <span class="bg-slate-100 border border-slate-200 text-slate-600 text-[9px] px-1.5 py-0.2 rounded font-semibold uppercase tracking-wider">Requester</span>
-                                                </template>
-                                            </div>
+                                        <div class="flex flex-col items-start max-w-[85%] sm:max-w-[78%] space-y-1 min-w-0">
+                                            <!-- Sender Name & Staff Badge (Only on first message in same-minute group) -->
+                                            <template x-if="isFirstInGroup(idx)">
+                                                <div class="flex items-center space-x-1.5 text-[11px] font-bold text-slate-700 select-none pb-0.5 pl-1">
+                                                    <span class="truncate" x-text="m.sender_name"></span>
+                                                    <template x-if="m.is_staff">
+                                                        <span class="bg-blue-50 border border-blue-200/80 text-blue-700 text-[9px] px-1.5 py-0.2 rounded font-semibold uppercase tracking-wider">IT Staff</span>
+                                                    </template>
+                                                    <template x-if="!m.is_staff">
+                                                        <span class="bg-slate-100 border border-slate-200 text-slate-600 text-[9px] px-1.5 py-0.2 rounded font-semibold uppercase tracking-wider">Requester</span>
+                                                    </template>
+                                                </div>
+                                            </template>
 
                                             <!-- 1. Standalone Photo Card(s) with Generous Aspect & HD Badge -->
                                             <template x-if="m.attachments && m.attachments.some(a => a.is_image)">
@@ -582,10 +593,12 @@
                                                 </div>
                                             </template>
 
-                                            <!-- 4. Staff Timestamp -->
-                                            <div class="text-[10px] text-slate-400 select-none pl-1 pt-0.5">
-                                                <span x-text="formatBubbleTime(m)"></span>
-                                            </div>
+                                            <!-- 4. Staff Timestamp (Only on last message in same-minute group) -->
+                                            <template x-if="isLastInGroup(idx)">
+                                                <div class="text-[10px] text-slate-400 select-none pl-1 pt-0.5">
+                                                    <span x-text="formatBubbleTime(m)"></span>
+                                                </div>
+                                            </template>
                                         </div>
                                     </div>
                                 </template>
