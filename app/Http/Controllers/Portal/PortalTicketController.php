@@ -172,6 +172,10 @@ class PortalTicketController extends Controller
             return back()->withErrors(['error' => 'Cannot assign a ticket that is awaiting multi-stage approval.']);
         }
 
+        if ($ticket->isClosed()) {
+            return back()->withErrors(['error' => $ticket->workLockReason()]);
+        }
+
         abort_if(! $user->hasAnyRole(['helpdesk', 'system_admin', 'hod']) && (int) $validated['technician_id'] !== (int) $user->id, 403, 'Technicians can only assign tickets to themselves.');
 
         $tech = User::findOrFail($validated['technician_id']);
@@ -236,6 +240,10 @@ class PortalTicketController extends Controller
 
         if ($ticket->status === 'pending_approval') {
             return back()->withErrors(['error' => 'Cannot self-assign a ticket that is awaiting multi-stage approval.']);
+        }
+
+        if ($ticket->isClosed()) {
+            return back()->withErrors(['error' => $ticket->workLockReason()]);
         }
 
         DB::transaction(function () use ($ticket, $user) {
@@ -334,6 +342,10 @@ class PortalTicketController extends Controller
             return back()->withErrors(['error' => 'Cannot accept or start work on a ticket that is awaiting multi-stage approval.']);
         }
 
+        if (! in_array($ticket->status, ['assigned', 'reopened', 'blocked'], true)) {
+            return back()->withErrors(['error' => $ticket->workLockReason() ?? 'This ticket cannot be accepted in its current status.']);
+        }
+
         // Must be the assigned tech or an admin
         if ($ticket->current_technician_id !== $user->id && ! $user->hasRole(['system_admin', 'hod'])) {
             return back()->withErrors(['error' => 'Only the assigned technician can accept or resume this ticket.']);
@@ -416,6 +428,10 @@ class PortalTicketController extends Controller
         $validated = $request->validate([
             'question' => 'required|string|min:5',
         ]);
+
+        if ($ticket->isLockedForWork()) {
+            return back()->withErrors(['error' => $ticket->workLockReason()]);
+        }
 
         $user = Auth::user();
 
@@ -527,6 +543,10 @@ class PortalTicketController extends Controller
             'hold_category' => 'nullable|string|max:100',
             'blocked_reason' => 'required|string|min:5|max:1000',
         ]);
+
+        if ($ticket->isLockedForWork()) {
+            return back()->withErrors(['error' => $ticket->workLockReason()]);
+        }
 
         $user = Auth::user();
         $isItManagement = $user->hasRole(['system_admin', 'hod']);

@@ -227,6 +227,31 @@ class Ticket extends Model
     }
 
     /**
+     * Whether IT work actions (assign, accept, clarify, hold) are blocked:
+     * the ticket is still awaiting approval, or it has already been closed.
+     */
+    public function isLockedForWork(): bool
+    {
+        return $this->isPendingApproval() || $this->isClosed();
+    }
+
+    /**
+     * Human-readable reason why IT work actions are blocked, or null when they are allowed.
+     */
+    public function workLockReason(): ?string
+    {
+        if ($this->isPendingApproval()) {
+            return 'This ticket is awaiting multi-stage approval. IT work cannot start until all approvals are complete.';
+        }
+
+        if ($this->isClosed()) {
+            return 'This ticket is already closed.';
+        }
+
+        return null;
+    }
+
+    /**
      * Total minutes this ticket has been on hold / paused (within business working hours).
      */
     public function getPausedMinutes(): int

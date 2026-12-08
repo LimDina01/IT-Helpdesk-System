@@ -9,6 +9,7 @@ use App\Models\TicketAssignment;
 use App\Models\TicketAuditLog;
 use App\Models\TicketCategory;
 use App\Models\TicketMessage;
+use App\Services\BusinessHoursService;
 use App\Services\TelegramNotificationService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -106,15 +107,32 @@ class TicketQueueTable extends Component
             return;
         }
 
+        if (! in_array($ticket->status, ['assigned', 'reopened', 'blocked'], true)) {
+            $this->toastMsg = '⚠️ '.($ticket->workLockReason() ?? 'This ticket cannot be accepted in its current status.');
+
+            return;
+        }
+
         $oldStatus = $ticket->status;
 
         DB::transaction(function () use ($ticket, $user, $oldStatus) {
             $now = now();
-            $ticket->update([
+            $updateData = [
                 'status' => 'in_progress',
                 'acknowledged_at' => $ticket->acknowledged_at ?? $now,
-                'started_at' => $ticket->started_at ?? $now,
-            ]);
+            ];
+
+            // Resuming from hold: bank the paused working minutes so the technician is not charged for the hold
+            if ($oldStatus === 'blocked' && $ticket->blocked_at) {
+                $updateData['paused_minutes'] = (int) ($ticket->paused_minutes ?? 0)
+                    + app(BusinessHoursService::class)->getWorkingMinutesBetween($ticket->blocked_at, $now);
+                $updateData['blocked_at'] = null;
+                $updateData['hold_requested_at'] = null;
+                $updateData['hold_requested_reason'] = null;
+                $updateData['hold_requested_category'] = null;
+            }
+
+            $ticket->update($updateData);
 
             TicketAuditLog::create([
                 'ticket_id' => $ticket->id,
@@ -150,6 +168,12 @@ class TicketQueueTable extends Component
 
         if (! $user->hasAnyRole(['technician', 'helpdesk', 'system_admin', 'hod'])) {
             $this->toastMsg = '⚠️ Only IT staff can assign tickets.';
+
+            return;
+        }
+
+        if ($ticket->isLockedForWork()) {
+            $this->toastMsg = '⚠️ '.$ticket->workLockReason();
 
             return;
         }

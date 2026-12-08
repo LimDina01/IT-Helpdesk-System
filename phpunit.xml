@@ -33,5 +33,6 @@
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <env name="LDAP_ENABLED" value="false"/>
+        <env name="TELEGRAM_BOT_TOKEN" value="test-bot-token" force="true"/>
     </php>
 </phpunit>
