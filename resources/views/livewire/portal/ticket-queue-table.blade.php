@@ -298,7 +298,7 @@
                                         <span class="text-amber-700 font-medium bg-amber-50 px-1.5 py-0.5 rounded text-[10px]">
                                             Unassigned
                                         </span>
-                                        @if(Auth::user()->hasAnyRole(['technician', 'helpdesk', 'system_admin', 'hod']))
+                                        @if(! $t->isLockedForWork() && Auth::user()->hasAnyRole(['technician', 'helpdesk', 'system_admin', 'hod']))
                                             <button type="button"
                                                     wire:click="assignToMe({{ $t->id }})"
                                                     class="text-[10px] font-bold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer"

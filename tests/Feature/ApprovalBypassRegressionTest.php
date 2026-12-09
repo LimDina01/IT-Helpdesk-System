@@ -54,6 +54,8 @@ class ApprovalBypassRegressionTest extends TestCase
 
         Livewire::actingAs($tech)
             ->test(TicketQueueTable::class)
+            ->set('viewTab', 'pending_approvals')
+            ->assertDontSeeHtml("wire:click=\"assignToMe({$ticket->id})\"")
             ->call('assignToMe', $ticket->id);
 
         $ticket->refresh();
