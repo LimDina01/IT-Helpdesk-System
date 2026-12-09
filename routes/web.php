@@ -34,9 +34,9 @@ Route::get('/tma', function () {
 
 // TMA API
 Route::prefix('tma/api')->group(function () {
-    Route::post('/auth', [TmaAuthController::class, 'authenticate'])->name('tma.auth');
-    Route::post('/login', [TmaAuthController::class, 'webLogin'])->name('tma.web-login');
-    Route::post('/link-request', [TmaAuthController::class, 'requestLink'])->name('tma.link-request');
+    Route::post('/auth', [TmaAuthController::class, 'authenticate'])->middleware('throttle:30,1')->name('tma.auth');
+    Route::post('/login', [TmaAuthController::class, 'webLogin'])->middleware('throttle:15,1')->name('tma.web-login');
+    Route::post('/link-request', [TmaAuthController::class, 'requestLink'])->middleware('throttle:15,1')->name('tma.link-request');
     Route::post('/logout', [TmaAuthController::class, 'logout'])->name('tma.logout');
     Route::get('/form-data', [TmaTicketController::class, 'getFormData'])->name('tma.form-data');
 
@@ -58,6 +58,7 @@ Route::prefix('tma/api')->group(function () {
 
 // Authorized Private Attachment Download for TMA (Supports TMA session, Web Portal session, or Temporary Signed URL)
 Route::get('/tma/tickets/{ticket}/attachments/{attachment}/download', [TmaTicketController::class, 'downloadAttachment'])
+    ->scopeBindings()
     ->name('tma.attachments.download');
 
 /*
@@ -92,11 +93,11 @@ Route::prefix('portal')->group(function () {
         Route::post('/tickets/{ticket}/block-approve', [PortalTicketController::class, 'approveHold'])->name('portal.tickets.block.approve');
         Route::post('/tickets/{ticket}/block-reject', [PortalTicketController::class, 'rejectHold'])->name('portal.tickets.block.reject');
         Route::post('/tickets/{ticket}/messages', [PortalTicketController::class, 'addMessage'])->name('portal.tickets.messages.store');
-        Route::get('/tickets/{ticket}/attachments/{attachment}/download', [PortalTicketController::class, 'downloadAttachment'])->name('portal.attachments.download');
-        Route::post('/tickets/{ticket}/approvals/{approval}/approve', [PortalTicketController::class, 'approveStep'])->name('portal.tickets.approvals.approve');
-        Route::post('/tickets/{ticket}/approvals/{approval}/escalate', [PortalTicketController::class, 'escalateStep'])->name('portal.tickets.approvals.escalate');
-        Route::post('/tickets/{ticket}/approvals/{approval}/forward', [PortalTicketController::class, 'forwardStep'])->name('portal.tickets.approvals.forward');
-        Route::post('/tickets/{ticket}/approvals/{approval}/reject', [PortalTicketController::class, 'rejectStep'])->name('portal.tickets.approvals.reject');
+        Route::get('/tickets/{ticket}/attachments/{attachment}/download', [PortalTicketController::class, 'downloadAttachment'])->scopeBindings()->name('portal.attachments.download');
+        Route::post('/tickets/{ticket}/approvals/{approval}/approve', [PortalTicketController::class, 'approveStep'])->scopeBindings()->name('portal.tickets.approvals.approve');
+        Route::post('/tickets/{ticket}/approvals/{approval}/escalate', [PortalTicketController::class, 'escalateStep'])->scopeBindings()->name('portal.tickets.approvals.escalate');
+        Route::post('/tickets/{ticket}/approvals/{approval}/forward', [PortalTicketController::class, 'forwardStep'])->scopeBindings()->name('portal.tickets.approvals.forward');
+        Route::post('/tickets/{ticket}/approvals/{approval}/reject', [PortalTicketController::class, 'rejectStep'])->scopeBindings()->name('portal.tickets.approvals.reject');
         Route::post('/tickets/{ticket}/reclassify', [PortalTicketController::class, 'reclassify'])->name('portal.tickets.reclassify');
 
         // Ticket Asset Linkage
@@ -123,7 +124,7 @@ Route::prefix('portal')->group(function () {
 
             // Asset Components (RAM, SSDs, etc.)
             Route::post('/{asset}/components', [PortalAssetController::class, 'storeComponent'])->name('portal.assets.components.store');
-            Route::delete('/{asset}/components/{component}', [PortalAssetController::class, 'destroyComponent'])->name('portal.assets.components.destroy');
+            Route::delete('/{asset}/components/{component}', [PortalAssetController::class, 'destroyComponent'])->scopeBindings()->name('portal.assets.components.destroy');
 
             // Loose Spare Parts Stock
             Route::post('/spares/stock', [PortalAssetController::class, 'storeSpareComponent'])->name('portal.assets.spares.store');

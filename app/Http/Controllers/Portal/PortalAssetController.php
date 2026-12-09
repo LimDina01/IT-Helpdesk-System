@@ -587,9 +587,19 @@ class PortalAssetController extends Controller
      */
     public function destroyComponent(Request $request, Asset $asset, AssetComponent $component): RedirectResponse
     {
-        $action = $request->input('action', 'return_to_stock'); // return_to_stock, mark_faulty, dispose
+        if ($component->asset_id !== $asset->id) {
+            abort(404, 'Component does not belong to this asset.');
+        }
+
+        $validated = $request->validate([
+            'action' => 'nullable|in:return_to_stock,mark_faulty,dispose',
+        ]);
+        $action = $validated['action'] ?? 'return_to_stock';
 
         if ($action === 'return_to_stock') {
+            if ($component->status === 'faulty') {
+                return back()->withErrors(['error' => 'Faulty components cannot be returned to active spare stock.']);
+            }
             $component->update([
                 'asset_id' => null,
                 'status' => 'in_stock',
@@ -606,6 +616,7 @@ class PortalAssetController extends Controller
             ]);
             $msg = 'Component marked as faulty.';
         } else {
+            abort_unless(Auth::user()->hasRole(['hod', 'system_admin']), 403, 'Only IT HOD or System Admin can permanently dispose components.');
             $component->delete();
             $msg = 'Component removed.';
         }

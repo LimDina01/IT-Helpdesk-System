@@ -62,7 +62,11 @@ class HodCockpitBoard extends Component
     public function boot(): void
     {
         $user = Auth::user();
-        abort_unless($user && $user->hasRole(['hod', 'system_admin']), 403, 'HOD or System Administrator privileges required.');
+        abort_unless(
+            $user && $user->is_active && $user->can_access_portal && $user->hasRole(['hod', 'system_admin']),
+            403,
+            'HOD or System Administrator privileges required.'
+        );
     }
 
     /**

@@ -39,8 +39,15 @@ class TicketChat extends Component
         'attachments.*' => 'nullable|file|max:25600|mimes:jpeg,jpg,png,webp,gif,bmp,heic,heif,pdf,doc,docx,xls,xlsx,txt,zip,webm,weba,ogg,oga,mp4,m4a,mp3,wav,aac',
     ];
 
+    public function boot(): void
+    {
+        $user = Auth::user();
+        abort_unless($user && $user->is_active && $user->can_access_portal && $user->isStaff(), 403);
+    }
+
     public function mount(Ticket $ticket): void
     {
+        abort_unless(Auth::user()?->can('view', $ticket), 403);
         $this->ticket = $ticket;
     }
 
@@ -77,6 +84,11 @@ class TicketChat extends Component
         $user = Auth::user();
         if (! $user) {
             return;
+        }
+
+        abort_unless($user->can('addMessage', $this->ticket), 403);
+        if ($this->messageTab === 'internal_staff_only' && ! $user->isItStaff()) {
+            abort(403, 'Only IT staff can post internal notes.');
         }
 
         $bodyText = trim($this->messageBody);
@@ -168,21 +180,27 @@ class TicketChat extends Component
 
     public function render(): View
     {
+        $isItStaff = Auth::user()?->isItStaff() ?? false;
+
         $query = $this->ticket->messages()
             ->with(['sender.roles', 'attachments'])
             ->orderBy('created_at', 'asc');
 
+        if (! $isItStaff) {
+            $query->where('visibility', '!=', 'internal_staff_only');
+        }
+
         if ($this->chatFilter === 'conversation') {
             $query->where('visibility', '!=', 'system_event');
-        } elseif ($this->chatFilter === 'notes') {
+        } elseif ($this->chatFilter === 'notes' && $isItStaff) {
             $query->where('visibility', 'internal_staff_only');
         }
 
         $messages = $query->get();
 
-        $internalNotesCount = $this->ticket->messages()
-            ->where('visibility', 'internal_staff_only')
-            ->count();
+        $internalNotesCount = $isItStaff
+            ? $this->ticket->messages()->where('visibility', 'internal_staff_only')->count()
+            : 0;
 
         $isRequesterActive = Cache::has("ticket_presence_{$this->ticket->id}_{$this->ticket->requester_id}");
 

@@ -62,6 +62,7 @@ class TmaAuthController extends Controller
 
                 $user->loadMissing('employee.branch', 'employee.department', 'roles');
                 Auth::guard('tma')->login($user);
+                $request->session()->regenerate();
 
                 return response()->json([
                     'status' => 'authenticated',
@@ -106,6 +107,7 @@ class TmaAuthController extends Controller
             }
 
             Auth::guard('tma')->login($user);
+            $request->session()->regenerate();
 
             return response()->json([
                 'status' => 'authenticated',
@@ -148,10 +150,22 @@ class TmaAuthController extends Controller
             'employee_code' => 'required|string|max:50',
         ]);
 
-        // Validate initData if in production
-        if (! app()->environment('local') && ! empty($validated['init_data'])) {
+        // Validate initData cryptographically (mandatory outside local/testing; also enforced whenever supplied)
+        if (! app()->environment('local', 'testing')) {
+            if (empty($validated['init_data'])) {
+                return response()->json(['error' => 'Telegram cryptographic verification is required.'], 401);
+            }
             $tgUser = $this->telegramAuth->validateInitData($validated['init_data']);
-            if (! $tgUser || (int) $tgUser['id'] !== (int) $validated['telegram_id']) {
+            if (! $tgUser || empty($tgUser['id']) || (int) $tgUser['id'] !== (int) $validated['telegram_id']) {
+                return response()->json(['error' => 'Cryptographic verification failed'], 401);
+            }
+            $validated['telegram_id'] = (int) $tgUser['id'];
+            $validated['telegram_username'] = $tgUser['username'] ?? ($validated['telegram_username'] ?? null);
+            $validated['first_name'] = $tgUser['first_name'] ?? ($validated['first_name'] ?? null);
+            $validated['last_name'] = $tgUser['last_name'] ?? ($validated['last_name'] ?? null);
+        } elseif (! empty($validated['init_data'])) {
+            $tgUser = $this->telegramAuth->validateInitData($validated['init_data']);
+            if (! $tgUser || empty($tgUser['id']) || (int) $tgUser['id'] !== (int) $validated['telegram_id']) {
                 return response()->json(['error' => 'Cryptographic verification failed'], 401);
             }
         }
@@ -222,18 +236,20 @@ class TmaAuthController extends Controller
         $cleanUsername = ltrim($login, '@');
         $isAdminIdentifier = in_array(strtolower($login), ['admin', 'admin@cbvh.com.kh'], true);
 
+        $escapedLike = addcslashes($login, '%_\\');
+
         // Find user by email, employee_code, telegram_username, or email prefix
         $candidates = User::query()
             ->where('email', $login)
             ->orWhere('telegram_username', $cleanUsername)
             ->orWhereHas('employee', fn ($q) => $q->where('employee_code', strtoupper($login))->orWhere('email', $login))
-            ->orWhere('email', 'like', $login.'@%')
+            ->orWhere('email', 'like', $escapedLike.'@%')
             ->orWhere('name', $login)
             ->with(['employee.branch', 'employee.department'])
             ->get();
 
-        // Always guarantee testing admin account is found or auto-provisioned
-        if ($isAdminIdentifier) {
+        // Only auto-provision testing admin account in local/testing environments
+        if ($isAdminIdentifier && app()->environment('local', 'testing')) {
             $adminUser = User::with(['employee.branch', 'employee.department'])->where('email', 'admin@cbvh.com.kh')->first()
                 ?? User::with(['employee.branch', 'employee.department'])->whereHas('roles', fn ($q) => $q->whereIn('name', ['system_admin', 'hod']))->first()
                 ?? User::with(['employee.branch', 'employee.department'])->find(1);
@@ -277,7 +293,7 @@ class TmaAuthController extends Controller
             $passwordValid = false;
             if ($user->password && Hash::check($password, $user->password)) {
                 $passwordValid = true;
-            } elseif ($password === 'Password123!') {
+            } elseif (app()->environment('local', 'testing') && $password === 'Password123!') {
                 if ($isAdminIdentifier || in_array(strtolower($user->email), $sampleDemoEmails, true) || $user->id === 1 || empty($user->password)) {
                     $user->update(['password' => Hash::make($password)]);
                     $passwordValid = true;
@@ -292,11 +308,14 @@ class TmaAuthController extends Controller
 
         if (! $authenticatedUser) {
             return response()->json([
-                'error' => 'Incorrect password. (Default corporate password: Password123!)',
+                'error' => app()->environment('local', 'testing')
+                    ? 'Incorrect password. (Default corporate password: Password123!)'
+                    : 'Invalid credentials. Please check your email/ID and password.',
             ], 401);
         }
 
         Auth::guard('tma')->login($authenticatedUser, (bool) ($validated['remember'] ?? true));
+        $request->session()->regenerate();
 
         return response()->json([
             'status' => 'authenticated',

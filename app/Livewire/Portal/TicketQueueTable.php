@@ -45,6 +45,12 @@ class TicketQueueTable extends Component
 
     public bool $isPaused = false;
 
+    public function boot(): void
+    {
+        $user = Auth::user();
+        abort_unless($user && $user->is_active && $user->can_access_portal && $user->isStaff(), 403);
+    }
+
     public function setViewTab(string $tab): void
     {
         $this->viewTab = $tab;
@@ -101,7 +107,7 @@ class TicketQueueTable extends Component
         $ticket = Ticket::findOrFail($ticketId);
         $user = Auth::user();
 
-        if ($ticket->current_technician_id !== $user->id && ! $user->hasRole(['system_admin', 'hod'])) {
+        if (! $user->isItStaff() || ($ticket->current_technician_id !== $user->id && ! $user->hasRole(['system_admin', 'hod']))) {
             $this->toastMsg = '⚠️ Only the assigned technician can accept or resume this ticket.';
 
             return;

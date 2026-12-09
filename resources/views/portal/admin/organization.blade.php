@@ -304,7 +304,7 @@
                                         </button>
                                     </form>
                                     @if($dept->employees_count === 0 && $dept->children()->count() === 0)
-                                        <form method="POST" action="{{ route('portal.admin.departments.destroy', $dept->id) }}" class="inline-block" onsubmit="return confirm('Delete department {{ $dept->name }}?')">
+                                        <form method="POST" action="{{ route('portal.admin.departments.destroy', $dept->id) }}" class="inline-block" data-confirm="Delete department {{ $dept->name }}?" onsubmit="return confirm(this.dataset.confirm);">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" class="text-xs text-rose-600 hover:text-rose-800 font-bold bg-rose-50 hover:bg-rose-100 px-2.5 py-1 rounded-lg transition cursor-pointer">
@@ -475,7 +475,7 @@
                                         </button>
                                     </form>
                                     @if($branch->employees_count === 0 && $branch->tickets_count === 0)
-                                        <form method="POST" action="{{ route('portal.admin.branches.destroy', $branch->id) }}" class="inline-block" onsubmit="return confirm('Delete branch {{ $branch->name }}?')">
+                                        <form method="POST" action="{{ route('portal.admin.branches.destroy', $branch->id) }}" class="inline-block" data-confirm="Delete branch {{ $branch->name }}?" onsubmit="return confirm(this.dataset.confirm);">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" class="text-xs text-rose-600 hover:text-rose-800 font-bold bg-rose-50 hover:bg-rose-100 px-2.5 py-1 rounded-lg transition cursor-pointer">
@@ -608,7 +608,7 @@
                                     <span>✏️ Edit</span>
                                 </button>
                                 @if(($unit->employees_count ?? 0) === 0 && ($unit->categories_count ?? 0) === 0)
-                                    <form method="POST" action="{{ route('portal.admin.departments.destroy', $unit->id) }}" class="inline-block" onsubmit="return confirm('Permanently delete IT Division \'{{ $unit->name }}\'?')">
+                                    <form method="POST" action="{{ route('portal.admin.departments.destroy', $unit->id) }}" class="inline-block" data-confirm="Permanently delete IT Division '{{ $unit->name }}'?" onsubmit="return confirm(this.dataset.confirm);">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="text-xs font-bold text-rose-600 hover:text-rose-800 bg-rose-50 hover:bg-rose-100 px-2.5 py-1.5 rounded-xl transition flex items-center space-x-1 cursor-pointer">

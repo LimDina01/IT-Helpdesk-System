@@ -22,6 +22,8 @@ class PortalLinkRequestController extends Controller
      */
     public function index(Request $request): View
     {
+        abort_unless(Auth::user()->hasAnyRole(['helpdesk', 'hod', 'system_admin']), 403);
+
         $status = $request->input('status', 'pending');
 
         $perPage = (int) $request->input('per_page', 15);
@@ -54,14 +56,21 @@ class PortalLinkRequestController extends Controller
      */
     public function approve(TelegramLinkRequest $linkRequest): RedirectResponse
     {
+        abort_unless(Auth::user()->hasAnyRole(['helpdesk', 'hod', 'system_admin']), 403);
+
         if ($linkRequest->status !== 'pending') {
             return back()->withErrors(['error' => 'This request has already been processed.']);
         }
 
         $employee = Employee::where('employee_code', $linkRequest->employee_code)->first();
 
-        if (! $employee) {
-            return back()->withErrors(['error' => 'Associated employee record was not found.']);
+        if (! $employee || ! $employee->is_active) {
+            return back()->withErrors(['error' => 'Associated employee record was not found or is inactive.']);
+        }
+
+        $existingUser = User::where('employee_id', $employee->id)->first();
+        if ($existingUser && ! $existingUser->is_active) {
+            return back()->withErrors(['error' => 'Cannot approve link request for a suspended user account.']);
         }
 
         $user = Auth::user();
@@ -123,6 +132,12 @@ class PortalLinkRequestController extends Controller
      */
     public function reject(Request $request, TelegramLinkRequest $linkRequest): RedirectResponse
     {
+        abort_unless(Auth::user()->hasAnyRole(['helpdesk', 'hod', 'system_admin']), 403);
+
+        if ($linkRequest->status !== 'pending') {
+            return back()->withErrors(['error' => 'This request has already been processed.']);
+        }
+
         $validated = $request->validate([
             'rejection_reason' => 'required|string|max:255',
         ]);

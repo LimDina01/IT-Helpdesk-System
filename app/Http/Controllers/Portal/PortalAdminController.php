@@ -59,7 +59,7 @@ class PortalAdminController extends Controller
             'description' => 'nullable|string|max:255',
             'description_km' => 'nullable|string|max:255',
             'icon' => 'nullable|string|max:50',
-            'icon_file' => 'nullable|file|mimes:png,svg,jpg,jpeg,webp|max:2048',
+            'icon_file' => 'nullable|file|mimes:png,jpg,jpeg,webp|max:2048',
             'icon_color' => 'nullable|string|max:50',
             'type' => 'required|in:incident_issue,service_request',
             'requires_approval' => 'nullable|boolean',
@@ -132,7 +132,7 @@ class PortalAdminController extends Controller
             'description' => 'nullable|string|max:255',
             'description_km' => 'nullable|string|max:255',
             'icon' => 'nullable|string|max:50',
-            'icon_file' => 'nullable|file|mimes:png,svg,jpg,jpeg,webp|max:2048',
+            'icon_file' => 'nullable|file|mimes:png,jpg,jpeg,webp|max:2048',
             'remove_icon_file' => 'nullable|boolean',
             'icon_color' => 'nullable|string|max:50',
             'type' => 'required|in:incident_issue,service_request',
@@ -618,7 +618,11 @@ class PortalAdminController extends Controller
             }
         }
 
-        // 2. Update User record
+        // 2. Update User record (only system_admin may modify system_admin accounts)
+        if ($user->hasRole('system_admin') && ! Auth::user()->hasRole('system_admin')) {
+            abort(403, 'Only a System Administrator can modify a System Administrator account.');
+        }
+
         $user->name = $validated['name'];
         $user->email = $email;
         $user->can_access_portal = $isStaff;
@@ -644,6 +648,9 @@ class PortalAdminController extends Controller
         $roleIds = ! empty($validated['roles']) ? array_map('intval', $validated['roles']) : [];
 
         $adminRoleId = Role::where('name', 'system_admin')->value('id');
+        if ($adminRoleId && in_array($adminRoleId, $roleIds, true) && ! Auth::user()->hasRole('system_admin') && ! $user->hasRole('system_admin')) {
+            abort(403, 'Only a System Administrator can assign the System Administrator role.');
+        }
         $requesterRoleId = Role::where('name', 'requester')->value('id');
         $hodRoleId = Role::where('name', 'hod')->value('id');
 
@@ -685,8 +692,12 @@ class PortalAdminController extends Controller
             'roles.*' => 'exists:roles,id',
         ]);
 
-        // Protect primary admin from losing system_admin role
+        // Protect primary admin and restrict system_admin role assignment to system_admin
         $adminRoleId = Role::where('name', 'system_admin')->value('id');
+        if (($user->hasRole('system_admin') || ($adminRoleId && in_array($adminRoleId, array_map('intval', $validated['roles']), true)))
+            && ! Auth::user()->hasRole('system_admin')) {
+            abort(403, 'Only a System Administrator can manage System Administrator roles.');
+        }
         if (($user->id === 1 || $user->email === 'admin@cbvh.com.kh') && $adminRoleId && ! in_array($adminRoleId, $validated['roles'])) {
             $validated['roles'][] = $adminRoleId;
         }

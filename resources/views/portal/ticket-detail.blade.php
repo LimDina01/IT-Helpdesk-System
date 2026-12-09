@@ -958,7 +958,7 @@ class="space-y-4">
                                                 <div class="text-[11px] text-slate-800 font-semibold leading-snug">{{ $linkedAsset->name }}</div>
                                             </div>
                                         </div>
-                                        <form method="POST" action="{{ route('portal.tickets.assets.detach', [$ticket->id, $linkedAsset->id]) }}" onsubmit="return confirm('Detach equipment {{ $linkedAsset->asset_tag }} from this ticket?');" class="shrink-0">
+                                        <form method="POST" action="{{ route('portal.tickets.assets.detach', [$ticket->id, $linkedAsset->id]) }}" data-confirm="Detach equipment {{ $linkedAsset->asset_tag }} from this ticket?" onsubmit="return confirm(this.dataset.confirm);" class="shrink-0">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" class="text-slate-400 hover:text-rose-600 text-xs font-bold p-1 cursor-pointer" title="Detach Asset">✕</button>

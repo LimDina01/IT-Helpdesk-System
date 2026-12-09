@@ -15,9 +15,11 @@ class EnsureActiveUser
      */
     public function handle(Request $request, Closure $next): Response
     {
-        $activeGuard = Auth::guard('tma')->check() ? 'tma' : (Auth::guard('web')->check() ? 'web' : null);
+        foreach (['tma', 'web'] as $activeGuard) {
+            if (! Auth::guard($activeGuard)->check()) {
+                continue;
+            }
 
-        if ($activeGuard) {
             $user = Auth::guard($activeGuard)->user();
 
             if (! $user->is_active) {

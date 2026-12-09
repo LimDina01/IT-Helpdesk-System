@@ -2,11 +2,8 @@
 
 namespace App\Services;
 
-use App\Models\Role;
 use App\Models\User;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 
 class LdapAuthService
 {
@@ -29,13 +26,13 @@ class LdapAuthService
     public function __construct()
     {
         $this->enabled = (bool) config('services.ldap.enabled', false);
-        $this->url = (string) config('services.ldap.url', 'ldaps://192.168.11.101:636');
-        $this->domain = (string) config('services.ldap.domain', 'cbvh66');
-        $this->searchBase = (string) config('services.ldap.search_base', 'DC=cbvh66,DC=com');
-        $this->serviceUsername = (string) config('services.ldap.username', 'pdf_convertor_svc');
-        $this->servicePassword = (string) config('services.ldap.password', '$Cbvh@168');
+        $this->url = (string) config('services.ldap.url', '');
+        $this->domain = (string) config('services.ldap.domain', '');
+        $this->searchBase = (string) config('services.ldap.search_base', '');
+        $this->serviceUsername = (string) config('services.ldap.username', '');
+        $this->servicePassword = (string) config('services.ldap.password', '');
         $this->useSsl = (bool) config('services.ldap.use_ssl', true);
-        $this->validateCert = (bool) config('services.ldap.validate_cert', false);
+        $this->validateCert = (bool) config('services.ldap.validate_cert', true);
     }
 
     /**
@@ -161,55 +158,28 @@ class LdapAuthService
 
             @ldap_unbind($conn);
 
-            // 4. Synchronize user record into local database
+            // 4. Match pre-provisioned local IT staff account (never auto-escalate or reactivate suspended users)
             $localUser = null;
             if ($adEmail) {
                 $localUser = User::where('email', $adEmail)->first();
             }
 
             if (! $localUser) {
+                $escapedAdUser = addcslashes($adUsername, '%_\\');
                 $localUser = User::where('email', $username)
-                    ->orWhere('email', 'like', "{$adUsername}@%")
+                    ->orWhere('email', 'like', "{$escapedAdUser}@%")
                     ->orWhereHas('employee', fn ($q) => $q->where('employee_code', $adUsername))
-                    ->orWhere('name', $fullName)
                     ->first();
             }
 
-            $techRole = Role::firstOrCreate(['name' => 'technician'], ['label' => 'IT Technician']);
-            $requesterRole = Role::where('name', 'requester')->first();
+            if (! $localUser || ! $localUser->is_active || ! $localUser->can_access_portal || ! $localUser->isItStaff()) {
+                Log::warning("LDAP login denied for '{$adUsername}': no active pre-provisioned IT staff account.");
 
-            if ($localUser) {
-                // Ensure name and standalone status are kept in sync
-                $localUser->update([
-                    'name' => $fullName ?: $localUser->name,
-                    'employee_id' => null,
-                    'is_active' => true,
-                    'can_access_portal' => true,
-                ]);
+                return null;
+            }
 
-                // If user doesn't already have IT staff roles, assign them as IT technician (no auto requester)
-                if (! $localUser->isStaff()) {
-                    $localUser->roles()->sync([$techRole->id]);
-                } else {
-                    // Detach redundant requester role from IT staff
-                    if ($requesterRole) {
-                        $localUser->roles()->detach($requesterRole->id);
-                    }
-                }
-            } else {
-                // Auto-create local user profile from Active Directory as IT Technician (standalone account)
-                $email = $adEmail ?: (str_contains($username, '@') ? $username : "{$adUsername}@cbvh66.com");
-                $localUser = User::create([
-                    'name' => $fullName ?: $adUsername,
-                    'email' => strtolower($email),
-                    'password' => Hash::make(Str::random(32)),
-                    'employee_id' => null,
-                    'is_active' => true,
-                    'can_access_portal' => true,
-                ]);
-
-                // Assign as IT technician (no auto requester)
-                $localUser->roles()->sync([$techRole->id]);
+            if ($fullName && $localUser->name !== $fullName) {
+                $localUser->update(['name' => $fullName]);
             }
 
             return $localUser->fresh(['roles', 'employee.department']);

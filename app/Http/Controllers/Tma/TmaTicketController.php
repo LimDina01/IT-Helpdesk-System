@@ -725,6 +725,10 @@ class TmaTicketController extends Controller
      */
     public function downloadAttachment(Ticket $ticket, TicketAttachment $attachment, Request $request): Response
     {
+        if ($attachment->ticket_id !== $ticket->id) {
+            abort(404, 'Attachment does not belong to this ticket.');
+        }
+
         $isTmaAuth = Auth::guard('tma')->check();
         $isWebAuth = Auth::guard('web')->check();
         $hasValidSig = $request->hasValidSignature();
@@ -737,9 +741,6 @@ class TmaTicketController extends Controller
             $user = Auth::guard('tma')->user() ?? Auth::guard('web')->user();
             $this->authorizeForUser($user, 'downloadAttachment', [$ticket, $attachment]);
         } else {
-            if ($attachment->ticket_id !== $ticket->id) {
-                abort(404, 'Attachment does not belong to this ticket.');
-            }
             if ($attachment->message && $attachment->message->visibility === 'internal_staff_only') {
                 abort(403, 'Internal note attachments cannot be viewed externally.');
             }

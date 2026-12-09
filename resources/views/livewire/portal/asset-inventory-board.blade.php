@@ -1142,7 +1142,7 @@
                                             ✏️ Edit
                                         </button>
                                         @if(Auth::user()->hasRole(['hod', 'system_admin']))
-                                        <form method="POST" action="{{ route('portal.assets.licenses.destroy', $lic->id) }}" class="inline" onsubmit="return confirm('Delete software license &quot;{{ $lic->name }}&quot;?');">
+                                        <form method="POST" action="{{ route('portal.assets.licenses.destroy', $lic->id) }}" class="inline" data-confirm="Delete software license &quot;{{ $lic->name }}&quot;?" onsubmit="return confirm(this.dataset.confirm);">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" class="px-2 py-1 rounded-lg text-[10px] font-bold bg-rose-50 text-rose-600 hover:bg-rose-100 transition cursor-pointer" title="Delete">

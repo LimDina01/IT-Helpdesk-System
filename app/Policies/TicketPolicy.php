@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Models\Ticket;
 use App\Models\TicketAttachment;
 use App\Models\User;
+use App\Services\TicketApprovalService;
 
 class TicketPolicy
 {
@@ -13,7 +14,7 @@ class TicketPolicy
      */
     public function view(User $user, Ticket $ticket): bool
     {
-        if ($user->isStaff()) {
+        if ($user->isItStaff()) {
             return true;
         }
 
@@ -21,7 +22,16 @@ class TicketPolicy
             return true;
         }
 
-        return $ticket->approvals()->where('approver_id', $user->id)->exists();
+        if ($ticket->approvals()->where('approver_id', $user->id)->exists()) {
+            return true;
+        }
+
+        $pendingApproval = $ticket->approvals()->where('status', 'pending')->orderBy('step_number')->first();
+        if ($pendingApproval && app(TicketApprovalService::class)->canUserApprove($pendingApproval, $user)) {
+            return true;
+        }
+
+        return false;
     }
 
     /**
@@ -33,7 +43,7 @@ class TicketPolicy
             return false;
         }
 
-        if ($user->isStaff()) {
+        if ($user->isItStaff()) {
             return true;
         }
 
@@ -53,13 +63,17 @@ class TicketPolicy
      */
     public function downloadAttachment(User $user, Ticket $ticket, TicketAttachment $attachment): bool
     {
+        if ($attachment->ticket_id !== $ticket->id) {
+            return false;
+        }
+
         if (! $this->view($user, $ticket)) {
             return false;
         }
 
-        // Internal note attachments are staff-only
+        // Internal note attachments are IT staff-only
         if ($attachment->message && $attachment->message->visibility === 'internal_staff_only') {
-            return $user->isStaff();
+            return $user->isItStaff();
         }
 
         return true;

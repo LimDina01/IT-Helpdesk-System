@@ -49,7 +49,7 @@
                 <span>Edit Asset</span>
             </button>
             @if(Auth::user()->hasRole(['hod', 'system_admin']))
-            <form method="POST" action="{{ route('portal.assets.destroy', $asset->id) }}" onsubmit="return confirm('Are you sure you want to delete asset {{ $asset->asset_tag }}?');">
+            <form method="POST" action="{{ route('portal.assets.destroy', $asset->id) }}" data-confirm="Are you sure you want to delete asset {{ $asset->asset_tag }}?" onsubmit="return confirm(this.dataset.confirm);">
                 @csrf
                 @method('DELETE')
                 <button type="submit" class="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold text-xs px-3.5 py-2.5 rounded-xl transition flex items-center space-x-1 cursor-pointer" title="Delete Asset">
@@ -351,7 +351,7 @@
                                 {{ $comp->installed_at ? $comp->installed_at->format('d-M-Y') : 'Original Component' }}
                             </td>
                             <td class="py-3 px-5 text-right font-semibold">
-                                <form method="POST" action="{{ route('portal.assets.components.destroy', [$asset->id, $comp->id]) }}" class="inline-flex space-x-1.5" onsubmit="return confirm('Extract this component from {{ $asset->asset_tag }}?');">
+                                <form method="POST" action="{{ route('portal.assets.components.destroy', [$asset->id, $comp->id]) }}" class="inline-flex space-x-1.5" data-confirm="Extract this component from {{ $asset->asset_tag }}?" onsubmit="return confirm(this.dataset.confirm);">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" name="action" value="return_to_stock" class="text-xs bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 px-2 py-1 rounded-lg transition" title="Return to IT Spare Storage">

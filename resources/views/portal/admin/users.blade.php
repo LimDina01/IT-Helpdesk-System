@@ -290,7 +290,7 @@
                                             <span>📱</span>
                                             <span>{{ $user->telegram_username ? '@' . $user->telegram_username : 'ID: ' . $user->telegram_id }}</span>
                                         </span>
-                                        <form method="POST" action="{{ route('portal.admin.users.unlink-telegram', $user->id) }}" onsubmit="return confirm('Unlink Telegram account for {{ $user->name }}? The user will have to link again via Telegram.');" class="inline">
+                                        <form method="POST" action="{{ route('portal.admin.users.unlink-telegram', $user->id) }}" data-confirm="Unlink Telegram account for {{ $user->name }}? The user will have to link again via Telegram." onsubmit="return confirm(this.dataset.confirm);" class="inline">
                                             @csrf
                                             <button type="submit" class="text-[10px] text-rose-500 hover:text-rose-700 underline font-semibold cursor-pointer" title="Unlink Telegram Account">Unlink</button>
                                         </form>

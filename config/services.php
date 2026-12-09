@@ -36,9 +36,9 @@ return [
     ],
 
     'telegram' => [
-        'bot_token' => env('TELEGRAM_BOT_TOKEN', 'mock_token_for_local_testing'),
+        'bot_token' => env('TELEGRAM_BOT_TOKEN'),
         'bot_username' => env('TELEGRAM_BOT_USERNAME', 'cbvh_helpdesk_bot'),
-        'verify_ssl' => env('TELEGRAM_VERIFY_SSL', false),
+        'verify_ssl' => env('TELEGRAM_VERIFY_SSL', true),
     ],
 
     /*
@@ -50,13 +50,13 @@ return [
     */
     'ldap' => [
         'enabled' => env('LDAP_ENABLED', false),
-        'url' => env('LDAP_AUTH_URL', 'ldaps://192.168.11.101:636'),
-        'domain' => env('LDAP_AUTH_ACTIVE_DIRECTORY_DOMAIN', 'cbvh66'),
-        'search_base' => env('LDAP_AUTH_SEARCH_BASE', 'DC=cbvh66,DC=com'),
-        'username' => env('LDAP_AUTH_CONNECTION_USERNAME', 'pdf_convertor_svc'),
-        'password' => env('LDAP_AUTH_CONNECTION_PASSWORD', '$Cbvh@168'),
+        'url' => env('LDAP_AUTH_URL', ''),
+        'domain' => env('LDAP_AUTH_ACTIVE_DIRECTORY_DOMAIN', ''),
+        'search_base' => env('LDAP_AUTH_SEARCH_BASE', ''),
+        'username' => env('LDAP_AUTH_CONNECTION_USERNAME', ''),
+        'password' => env('LDAP_AUTH_CONNECTION_PASSWORD', ''),
         'use_ssl' => env('LDAP_AUTH_CONNECT_USE_SSL', true),
-        'validate_cert' => env('LDAP_AUTH_VALIDATE_CERT', false),
+        'validate_cert' => env('LDAP_AUTH_VALIDATE_CERT', true),
     ],
 
 ];

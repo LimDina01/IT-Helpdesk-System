@@ -2,7 +2,10 @@
 
 namespace App\Providers;
 
+use App\Http\Middleware\EnsureActiveUser;
+use App\Http\Middleware\EnsureStaffUser;
 use Illuminate\Support\ServiceProvider;
+use Livewire\Livewire;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -24,6 +27,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        Livewire::addPersistentMiddleware([
+            EnsureActiveUser::class,
+            EnsureStaffUser::class,
+        ]);
     }
 }

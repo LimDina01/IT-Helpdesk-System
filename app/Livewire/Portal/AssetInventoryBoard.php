@@ -71,6 +71,12 @@ class AssetInventoryBoard extends Component
 
     public string $feedbackType = 'success';
 
+    public function boot(): void
+    {
+        $user = Auth::user();
+        abort_unless($user && $user->is_active && $user->can_access_portal && $user->isItStaff(), 403);
+    }
+
     public function mount(?string $tab = null, ?string $currentTab = null): void
     {
         if ($currentTab) {
