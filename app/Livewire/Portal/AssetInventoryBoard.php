@@ -231,14 +231,18 @@ class AssetInventoryBoard extends Component
         ])->values();
 
         $allAssetsJson = $this->currentTab === 'licenses'
-            ? Asset::with('branch')->orderBy('asset_tag')->get()->map(fn ($a) => [
-                'id' => $a->id,
-                'tag' => $a->asset_tag,
-                'name' => $a->name,
-                'model' => trim(($a->brand ?? '').' '.($a->model ?? '')),
-                'branch' => $a->branch?->name ?? 'HQ',
-                'assigned_user_id' => $a->assigned_user_id,
-            ])->values()
+            ? Asset::with('branch')
+                ->where('status', '!=', 'decommissioned')
+                ->orderBy('asset_tag')
+                ->get()
+                ->map(fn ($a) => [
+                    'id' => $a->id,
+                    'tag' => $a->asset_tag,
+                    'name' => $a->name,
+                    'model' => trim(($a->brand ?? '').' '.($a->model ?? '')),
+                    'branch' => $a->branch?->name ?? 'HQ',
+                    'assigned_user_id' => $a->assigned_user_id,
+                ])->values()
             : collect();
 
         $canViewFinancials = Auth::check() && Auth::user()->hasRole(['hod', 'system_admin']);
@@ -284,6 +288,7 @@ class AssetInventoryBoard extends Component
 
         // 1. Assets Query
         $assetsQuery = Asset::with(['category', 'branch', 'department', 'assignedUser', 'components'])
+            ->withCount('tickets')
             ->orderByDesc('id');
 
         if (! empty($this->search)) {

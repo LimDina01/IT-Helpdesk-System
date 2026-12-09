@@ -303,7 +303,7 @@
                                             {{ $dept->is_active ? 'Suspend' : 'Activate' }}
                                         </button>
                                     </form>
-                                    @if($dept->employees_count === 0 && $dept->children()->count() === 0)
+                                    @if($dept->employees_count === 0 && ($dept->children_count ?? 0) === 0)
                                         <form method="POST" action="{{ route('portal.admin.departments.destroy', $dept->id) }}" class="inline-block" data-confirm="Delete department {{ $dept->name }}?" onsubmit="return confirm(this.dataset.confirm);">
                                             @csrf
                                             @method('DELETE')

@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Services\BusinessHoursService;
 use App\Services\TelegramNotificationService;
 use App\Services\TicketApprovalService;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -189,7 +190,9 @@ class PortalTicketController extends Controller
                 'status' => 'assigned',
                 'assigned_at' => now(),
                 'acknowledged_at' => null, // Reset acknowledgement on new assignment
-                'priority' => $validated['priority'] ?? $ticket->priority,
+                'priority' => $user->hasAnyRole(['helpdesk', 'system_admin', 'hod'])
+                    ? ($validated['priority'] ?? $ticket->priority)
+                    : $ticket->priority,
             ]);
 
             // Record assignment history
@@ -494,6 +497,9 @@ class PortalTicketController extends Controller
                 'status' => 'pending_confirmation',
                 'resolved_at' => $now,
                 'auto_close_deadline' => $deadline,
+                'hold_requested_at' => null,
+                'hold_requested_reason' => null,
+                'hold_requested_category' => null,
             ];
 
             if ($ticket->status === 'blocked' && $ticket->blocked_at) {
@@ -956,6 +962,14 @@ class PortalTicketController extends Controller
         $newPriority = $validated['priority'] ?? $oldPriority;
         $reason = trim($validated['reason'] ?? '');
 
+        if ($ticket->isClosed()) {
+            return back()->withErrors(['error' => 'Closed or rejected tickets cannot be reclassified.']);
+        }
+
+        if ($oldType === 'service_request' && $newType === 'incident' && $newCategory->requires_approval) {
+            return back()->withErrors(['error' => 'Cannot reclassify to Incident while the selected category still requires approval.']);
+        }
+
         $typeChanged = ($oldType !== $newType);
         $categoryChanged = ($oldCategoryId !== $newCategoryId);
         $priorityChanged = ($oldPriority !== $newPriority);
@@ -983,6 +997,7 @@ class PortalTicketController extends Controller
             } elseif ($typeChanged && $newType === 'incident') {
                 // Switching Service Request -> Incident
                 // 1. Cancel pending approvals
+                $approvalStartRaw = $ticket->approvals()->min('created_at');
                 $ticket->approvals()->where('status', 'pending')->update([
                     'status' => 'cancelled',
                     'comments' => 'Cancelled automatically due to ticket reclassification to Incident.',
@@ -992,15 +1007,15 @@ class PortalTicketController extends Controller
                 // 2. Return to submitted (ready for assignment) or assigned if already has technician
                 if ($ticket->status === 'pending_approval') {
                     $businessService = app(BusinessHoursService::class);
-                    $approvalWaitMinutes = $businessService->getWorkingMinutesBetween($ticket->created_at, now());
+                    $approvalStart = $approvalStartRaw ? Carbon::parse($approvalStartRaw) : $ticket->created_at;
+                    $approvalWaitMinutes = $businessService->getWorkingMinutesBetween($approvalStart, now());
                     $ticket->paused_minutes = (int) ($ticket->paused_minutes ?? 0) + $approvalWaitMinutes;
                     $ticket->status = $ticket->current_technician_id ? 'assigned' : 'submitted';
                 }
                 $ticket->save();
             } else {
-                // Same type, but category or priority updated
-                if ($newType === 'service_request' && $newCategory->requires_approval && $ticket->approvals()->where('status', 'pending')->doesntExist() && ! in_array($ticket->status, ['resolved_confirmed', 'resolved_auto_closed', 'cancelled'])) {
-                    $ticket->approvals()->delete();
+                // Same type, but category or priority updated: only start an approval chain if none exists yet
+                if ($newType === 'service_request' && $newCategory->requires_approval && $ticket->approvals()->doesntExist() && ! $ticket->isClosed()) {
                     $ticket->status = 'pending_approval';
                     $ticket->save();
                     $approvalService->createApprovalChain($ticket);

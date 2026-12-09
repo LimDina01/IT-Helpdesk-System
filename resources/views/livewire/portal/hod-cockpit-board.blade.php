@@ -1,4 +1,4 @@
-<div wire:poll.10s class="space-y-6">
+<div @if(!$priorityModal && !$holdModal) wire:poll.10s @endif class="space-y-6">
 
     <!-- Flash Feedback Notification -->
     @if($feedbackMessage)
@@ -420,7 +420,7 @@
     <!-- OVERRIDE PRIORITY MODAL -->
     @if($priorityModal)
         @teleport('body')
-        <div x-data x-init="document.body.classList.add('overflow-hidden'); $cleanup(() => document.body.classList.remove('overflow-hidden'))" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-fadeIn">
+        <div x-data="{ init() { document.body.classList.add('overflow-hidden'); }, destroy() { document.body.classList.remove('overflow-hidden'); } }" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-fadeIn">
             <div class="bg-white rounded-3xl max-w-md w-full shadow-2xl p-6 space-y-4">
                 <div class="flex items-center justify-between">
                     <h3 class="text-base font-bold text-slate-800 flex items-center space-x-2">
@@ -469,7 +469,7 @@
     <!-- REVIEW HOLD DECISION MODAL -->
     @if($holdModal)
         @teleport('body')
-        <div x-data x-init="document.body.classList.add('overflow-hidden'); $cleanup(() => document.body.classList.remove('overflow-hidden'))" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-fadeIn">
+        <div x-data="{ init() { document.body.classList.add('overflow-hidden'); }, destroy() { document.body.classList.remove('overflow-hidden'); } }" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-fadeIn">
             <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl p-6 space-y-4">
                 <div class="flex items-center justify-between">
                     <h3 class="text-base font-bold text-slate-800 flex items-center space-x-2">

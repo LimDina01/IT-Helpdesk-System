@@ -78,7 +78,9 @@ class SoftwareLicense extends Model
             return false;
         }
 
-        return $this->expiry_date->isFuture() && (int) ceil($this->expiry_date->diffInDays(Carbon::now())) <= 30;
+        $daysRemaining = (int) ceil(Carbon::now()->diffInDays($this->expiry_date, false));
+
+        return $this->expiry_date->isFuture() && $daysRemaining >= 0 && $daysRemaining <= 30;
     }
 
     /**

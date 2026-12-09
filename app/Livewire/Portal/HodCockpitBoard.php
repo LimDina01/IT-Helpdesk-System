@@ -182,6 +182,14 @@ class HodCockpitBoard extends Component
         }
 
         $ticket = Ticket::findOrFail($id);
+        if (! $ticket->isHoldPending() || $ticket->isClosed() || $ticket->isPendingConfirmation()) {
+            $this->feedbackMessage = "Ticket {$ticket->ticket_code} no longer has a pending hold request.";
+            $this->feedbackType = 'warning';
+            $this->closeHoldModal();
+
+            return;
+        }
+
         $user = Auth::user();
         $category = $ticket->hold_requested_category ?: 'General Hold';
         $reason = $ticket->hold_requested_reason ?: 'Approved by IT HOD';
@@ -241,6 +249,14 @@ class HodCockpitBoard extends Component
         ]);
 
         $ticket = Ticket::findOrFail($this->holdTicketId);
+        if (! $ticket->isHoldPending()) {
+            $this->feedbackMessage = "Ticket {$ticket->ticket_code} no longer has a pending hold request.";
+            $this->feedbackType = 'warning';
+            $this->closeHoldModal();
+
+            return;
+        }
+
         $user = Auth::user();
         $reason = trim($this->holdRejectionReason);
 

@@ -339,7 +339,7 @@
                                     </td>
 
                                     <td class="py-3.5 px-4">
-                                        @php $ticketCount = $asset->tickets->count(); @endphp
+                                        @php $ticketCount = $asset->tickets_count ?? 0; @endphp
                                         @if($ticketCount > 0)
                                             <a href="{{ route('portal.assets.show', $asset->id) }}" class="inline-flex items-center space-x-1 text-[11px] font-bold text-blue-600 hover:text-blue-800 hover:underline">
                                                 <span>🎫</span>
@@ -1136,7 +1136,7 @@
                                             + Seat
                                         </button>
                                         <button type="button" 
-                                                @click="openEditLicense({{ json_encode($lic) }})"
+                                                @click="openEditLicense({{ json_encode($canViewFinancials ? $lic : $lic->makeHidden('purchase_cost')) }})"
                                                 class="px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer"
                                                 title="Edit License">
                                             ✏️ Edit
@@ -1824,6 +1824,7 @@
     <!-- ======================================================== -->
     <!-- MODAL 5: ALLOCATE LICENSE SEAT (USER OR COMPUTER)         -->
     <!-- ======================================================== -->
+    @if($currentTab === 'licenses')
     <template x-teleport="body">
     <div x-show="assignSeatModal" 
          x-transition:enter="transition ease-out duration-200" 
@@ -2100,5 +2101,6 @@
         </div>
     </div>
     </template>
+    @endif
 
 </div>

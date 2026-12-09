@@ -18,8 +18,8 @@
     reclassifyModal: false,
     reclassifyType: '{{ $ticket->ticket_type }}',
     reclassifyPriority: '{{ $ticket->priority }}',
-    reclassifyParentId: {{ $ticket->category->parent_id ?? $ticket->category_id }},
-    reclassifySubId: {{ $ticket->category_id }},
+    reclassifyParentId: {{ $ticket->category?->parent_id ?? $ticket->category_id ?? 'null' }},
+    reclassifySubId: {{ $ticket->category_id ?? 'null' }},
     categoryHierarchy: {{ Js::from($categoriesHierarchy) }},
 
     getParentCategories() {
@@ -376,9 +376,11 @@ class="space-y-4">
                         </button>
                     </form>
                 @endif
+                @if(Auth::user()->hasAnyRole(['helpdesk', 'system_admin', 'hod']))
                 <button type="button" @click="reassignDrawer = true" class="bg-black/20 hover:bg-black/30 text-white font-bold text-xs px-3 py-2 rounded-xl transition">
                     Reassign
                 </button>
+                @endif
             </div>
         </div>
     @endif
@@ -395,9 +397,11 @@ class="space-y-4">
                     </div>
                 </div>
             </div>
-            <button @click="reassignDrawer = true" class="bg-white text-red-700 font-bold text-xs px-3 py-1.5 rounded-lg shadow-xs hover:bg-red-50">
+            @if(Auth::user()->hasAnyRole(['helpdesk', 'system_admin', 'hod']))
+            <button type="button" @click="reassignDrawer = true" class="bg-white text-red-700 font-bold text-xs px-3 py-1.5 rounded-lg shadow-xs hover:bg-red-50">
                 Reassign Immediately
             </button>
+            @endif
         </div>
     @endif
 

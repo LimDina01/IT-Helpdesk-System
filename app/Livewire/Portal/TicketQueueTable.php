@@ -312,6 +312,12 @@ class TicketQueueTable extends Component
                     ->orderByDesc('created_at');
                 break;
 
+            case 'reopened':
+                $query->where('status', 'reopened')
+                    ->orderByRaw("CASE priority WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END")
+                    ->orderByDesc('updated_at');
+                break;
+
             case 'blocked':
                 $query->where(function ($q) {
                     $q->where('status', 'blocked')

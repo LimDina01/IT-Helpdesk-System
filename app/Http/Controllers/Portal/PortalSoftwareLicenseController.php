@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Portal;
 
 use App\Http\Controllers\Controller;
+use App\Models\Asset;
 use App\Models\SoftwareLicense;
 use App\Models\SoftwareLicenseAssignment;
 use Illuminate\Http\RedirectResponse;
@@ -65,6 +66,11 @@ class PortalSoftwareLicenseController extends Controller
             unset($validated['purchase_cost']);
         }
 
+        $assignedCount = $license->assignments()->count();
+        if ((int) $validated['seats_total'] < $assignedCount) {
+            return back()->with('error', "Total seats cannot be reduced below the {$assignedCount} currently allocated seats.");
+        }
+
         $license->update($validated);
 
         return redirect()->route('portal.assets.index', ['tab' => 'licenses'])
@@ -102,33 +108,58 @@ class PortalSoftwareLicenseController extends Controller
             return back()->with('error', 'Please select either an employee or a computer asset to allocate this license seat.');
         }
 
-        // Prevent duplicate assignment of the same user to this license
-        if (! empty($validated['user_id'])) {
-            $duplicateUser = SoftwareLicenseAssignment::where('software_license_id', $license->id)
-                ->where('user_id', $validated['user_id'])
-                ->exists();
-
-            if ($duplicateUser) {
-                return back()->with('error', 'This employee already has a seat assigned for "'.$license->name.'".');
-            }
-        }
-
-        // Prevent duplicate assignment of the same asset to this license
         if (! empty($validated['asset_id'])) {
-            $duplicateAsset = SoftwareLicenseAssignment::where('software_license_id', $license->id)
-                ->where('asset_id', $validated['asset_id'])
-                ->exists();
-
-            if ($duplicateAsset) {
-                return back()->with('error', 'This computer asset already has a seat assigned for "'.$license->name.'".');
+            $asset = Asset::find($validated['asset_id']);
+            if ($asset && $asset->status === 'decommissioned') {
+                return back()->with('error', 'Cannot allocate a software license seat to a decommissioned asset.');
             }
         }
 
-        $allocated = DB::transaction(function () use ($license, $validated) {
+        $errorMessage = null;
+
+        DB::transaction(function () use ($license, $validated, &$errorMessage) {
             $lockedLicense = SoftwareLicense::lockForUpdate()->find($license->id);
 
-            if (! $lockedLicense || $lockedLicense->seats_available <= 0) {
-                return false;
+            if (! $lockedLicense) {
+                $errorMessage = 'Software license not found.';
+
+                return;
+            }
+
+            if (in_array($lockedLicense->status, ['cancelled', 'expired'], true) || $lockedLicense->isExpired()) {
+                $errorMessage = 'Cannot allocate seats on an expired or cancelled software license.';
+
+                return;
+            }
+
+            if (! empty($validated['user_id'])) {
+                $duplicateUser = SoftwareLicenseAssignment::where('software_license_id', $lockedLicense->id)
+                    ->where('user_id', $validated['user_id'])
+                    ->exists();
+
+                if ($duplicateUser) {
+                    $errorMessage = 'This employee already has a seat assigned for "'.$lockedLicense->name.'".';
+
+                    return;
+                }
+            }
+
+            if (! empty($validated['asset_id'])) {
+                $duplicateAsset = SoftwareLicenseAssignment::where('software_license_id', $lockedLicense->id)
+                    ->where('asset_id', $validated['asset_id'])
+                    ->exists();
+
+                if ($duplicateAsset) {
+                    $errorMessage = 'This computer asset already has a seat assigned for "'.$lockedLicense->name.'".';
+
+                    return;
+                }
+            }
+
+            if ($lockedLicense->seats_available <= 0) {
+                $errorMessage = 'All '.$lockedLicense->seats_total.' seats for "'.$lockedLicense->name.'" are fully allocated. Increase total seats before assigning more.';
+
+                return;
             }
 
             SoftwareLicenseAssignment::create([
@@ -138,12 +169,10 @@ class PortalSoftwareLicenseController extends Controller
                 'notes' => $validated['notes'] ?? null,
                 'assigned_date' => now()->toDateString(),
             ]);
-
-            return true;
         });
 
-        if (! $allocated) {
-            return back()->with('error', 'All '.$license->seats_total.' seats for "'.$license->name.'" are fully allocated. Increase total seats before assigning more.');
+        if ($errorMessage !== null) {
+            return back()->with('error', $errorMessage);
         }
 
         return redirect()->route('portal.assets.index', ['tab' => 'licenses'])

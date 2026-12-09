@@ -11,7 +11,9 @@ use App\Models\TicketApproval;
 use App\Models\TicketAuditLog;
 use App\Models\TicketMessage;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class TicketApprovalService
@@ -420,6 +422,11 @@ class TicketApprovalService
 
         $ticket = $approval->ticket;
 
+        // C8: Approval actions are only valid while the ticket is awaiting approval.
+        if (! $ticket || $ticket->status !== 'pending_approval') {
+            return false;
+        }
+
         // Sequential check: Previous steps must all be approved first!
         $priorPending = $ticket->approvals()
             ->where('step_number', '<', $approval->step_number)
@@ -430,18 +437,25 @@ class TicketApprovalService
             return false;
         }
 
-        // Self-approval policy:
-        // A requester can ONLY approve Step 1 if:
-        // 1. They hold at least Level 1 authority (Team Leader, Supervisor, HOD)
-        // 2. AND they were explicitly designated as the fallback approver ($approval->approver_id === $user->id).
-        // Regular staff (Level 0) can NEVER approve any step on their own ticket!
-        if ($approval->step_number === 1 && $ticket->requester_id === $user->id) {
-            $requesterLevel = $this->getUserApproverLevel($user, $approval->department_id, $approval->branch_id);
-            if ($requesterLevel < 1 || $approval->approver_id !== $user->id) {
-                return false;
+        // C7: Self-approval policy:
+        // Regular staff (Level 0) can NEVER approve any step on their own ticket.
+        // A requester can ONLY self-endorse Step 1 if they hold >= Level 1 authority AND were explicitly assigned as Step 1 fallback.
+        // On Step 2+ (including final IT Manager approval), only an authorized IT HOD on an it_manager step may self-approve.
+        if ($ticket->requester_id === $user->id) {
+            if ($approval->step_number === 1) {
+                $requesterLevel = $this->getUserApproverLevel($user, $approval->department_id, $approval->branch_id);
+                if ($requesterLevel < 1 || $approval->approver_id !== $user->id) {
+                    return false;
+                }
+
+                return true;
             }
 
-            return true;
+            if ($approval->role_name === 'it_manager' && $user->isItHod()) {
+                return true;
+            }
+
+            return false;
         }
 
         // Escalation endorsement check:
@@ -476,6 +490,12 @@ class TicketApprovalService
             }
         }
 
+        // C6: When an explicit approver_id is assigned (forwarded, escalated, or directly routed),
+        // only that assigned user (or eligible system_admin above) may act on this step.
+        if ($approval->approver_id && $approval->approver_id !== $user->id) {
+            return false;
+        }
+
         $userDeptCode = $user->employee?->department?->code;
         $userEmpCode = $user->employee?->employee_code;
         $userDeptId = $user->employee?->department_id;
@@ -493,11 +513,12 @@ class TicketApprovalService
             $targetDeptCode = $targetDept?->code ?? $ticket->requester->employee?->department?->code;
 
             // Subordinate check: Lower level can NEVER approve higher level!
-            // e.g. If requester is Level 2 (Supervisor), a Level 1 (Team Leader) cannot approve!
+            // e.g. If requester is Level 2 (Supervisor), or step was escalated to Level 3, a Level 1 (Team Leader) cannot approve!
             $requesterLevel = $this->getUserApproverLevel($ticket->requester, $targetDeptId, $targetBranchId);
+            $stepLevel = $this->getApprovalStepLevel($approval);
             $userLevel = $this->getUserApproverLevel($user, $targetDeptId, $targetBranchId);
 
-            if ($userLevel < $requesterLevel) {
+            if ($userLevel < max($requesterLevel, $stepLevel)) {
                 return false;
             }
 
@@ -720,86 +741,112 @@ class TicketApprovalService
      */
     public function approve(TicketApproval $approval, User $approver, ?string $comment = null): bool
     {
-        if (! $this->canUserApprove($approver, $approval)) {
-            return false;
-        }
+        $notifyNextStep = null;
+        $completedAll = false;
+        $ticket = null;
 
-        $ticket = $approval->ticket;
+        $approved = DB::transaction(function () use ($approval, $approver, $comment, &$notifyNextStep, &$completedAll, &$ticket): bool {
+            $ticket = Ticket::where('id', $approval->ticket_id)->lockForUpdate()->first();
+            $lockedApproval = TicketApproval::where('id', $approval->id)->lockForUpdate()->first();
 
-        $approval->update([
-            'status' => 'approved',
-            'approver_id' => $approver->id,
-            'comments' => $comment,
-            'actioned_at' => now(),
-        ]);
+            if (! $ticket || ! $lockedApproval) {
+                return false;
+            }
 
-        TicketAuditLog::create([
-            'ticket_id' => $ticket->id,
-            'actor_id' => $approver->id,
-            'action' => 'STEP_APPROVED',
-            'old_value' => 'pending',
-            'new_value' => 'approved',
-            'metadata' => [
-                'step_name' => $approval->step_name,
-                'comment' => $comment,
-            ],
-        ]);
+            $lockedApproval->setRelation('ticket', $ticket);
 
-        // Post event to ticket chat
-        $commentNote = $comment ? " (Note: {$comment})" : '';
-        TicketMessage::create([
-            'ticket_id' => $ticket->id,
-            'sender_id' => $approver->id,
-            'visibility' => 'system_event',
-            'message_type' => 'status_change',
-            'body' => "✅ {$approval->step_name} approved by {$approver->name}{$commentNote}.",
-        ]);
+            if (! $this->canUserApprove($approver, $lockedApproval)) {
+                return false;
+            }
 
-        // Check for next pending step
-        $nextStep = $ticket->approvals()
-            ->where('status', 'pending')
-            ->where('step_number', '>', $approval->step_number)
-            ->orderBy('step_number')
-            ->first();
-
-        if ($nextStep) {
-            // Notify next step approver
-            $this->notifyStepApprover($nextStep, $ticket);
-
-            // Inform requester of progress
-            $this->telegramNotification->sendApprovalStatusUpdate(
-                $ticket->requester,
-                $ticket,
-                "Approved at {$approval->step_name}. Now awaiting {$nextStep->step_name}."
-            );
-        } else {
-            // All steps approved! Calculate working minutes spent waiting for approvals and freeze it into paused_minutes
-            $businessService = app(BusinessHoursService::class);
-            $approvalWaitMinutes = $businessService->getWorkingMinutesBetween($ticket->created_at, now());
-
-            $ticket->update([
-                'status' => 'submitted',
-                'paused_minutes' => (int) ($ticket->paused_minutes ?? 0) + $approvalWaitMinutes,
+            $lockedApproval->update([
+                'status' => 'approved',
+                'approver_id' => $approver->id,
+                'comments' => $comment,
+                'actioned_at' => now(),
             ]);
 
             TicketAuditLog::create([
                 'ticket_id' => $ticket->id,
                 'actor_id' => $approver->id,
-                'action' => 'STATUS_CHANGED',
-                'old_value' => 'pending_approval',
-                'new_value' => 'submitted',
-                'metadata' => ['reason' => 'All approval steps successfully passed'],
+                'action' => 'STEP_APPROVED',
+                'old_value' => 'pending',
+                'new_value' => 'approved',
+                'metadata' => [
+                    'step_name' => $lockedApproval->step_name,
+                    'comment' => $comment,
+                ],
             ]);
 
+            // Post event to ticket chat
+            $commentNote = $comment ? " (Note: {$comment})" : '';
             TicketMessage::create([
                 'ticket_id' => $ticket->id,
                 'sender_id' => $approver->id,
                 'visibility' => 'system_event',
                 'message_type' => 'status_change',
-                'body' => '🎉 All approvals completed! Request has been queued for IT Help Desk and Technician assignment.',
+                'body' => "✅ {$lockedApproval->step_name} approved by {$approver->name}{$commentNote}.",
             ]);
 
-            // Notify requester
+            // Check for next pending step
+            $nextStep = $ticket->approvals()
+                ->where('status', 'pending')
+                ->where('step_number', '>', $lockedApproval->step_number)
+                ->orderBy('step_number')
+                ->first();
+
+            if ($nextStep) {
+                $notifyNextStep = $nextStep;
+            } else {
+                // All steps approved! Calculate working minutes spent waiting for THIS approval chain
+                // (using earliest approval creation time so reclassified tickets don't double-count prior work/holds)
+                $businessService = app(BusinessHoursService::class);
+                $approvalStartRaw = $ticket->approvals()->min('created_at');
+                $approvalStart = $approvalStartRaw ? Carbon::parse($approvalStartRaw) : $ticket->created_at;
+                $approvalWaitMinutes = $businessService->getWorkingMinutesBetween($approvalStart, now());
+
+                $ticket->update([
+                    'status' => 'submitted',
+                    'paused_minutes' => (int) ($ticket->paused_minutes ?? 0) + $approvalWaitMinutes,
+                ]);
+
+                TicketAuditLog::create([
+                    'ticket_id' => $ticket->id,
+                    'actor_id' => $approver->id,
+                    'action' => 'STATUS_CHANGED',
+                    'old_value' => 'pending_approval',
+                    'new_value' => 'submitted',
+                    'metadata' => ['reason' => 'All approval steps successfully passed'],
+                ]);
+
+                TicketMessage::create([
+                    'ticket_id' => $ticket->id,
+                    'sender_id' => $approver->id,
+                    'visibility' => 'system_event',
+                    'message_type' => 'status_change',
+                    'body' => '🎉 All approvals completed! Request has been queued for IT Help Desk and Technician assignment.',
+                ]);
+
+                $completedAll = true;
+            }
+
+            return true;
+        });
+
+        if (! $approved || ! $ticket) {
+            return false;
+        }
+
+        $approval->refresh();
+
+        if ($notifyNextStep) {
+            $this->notifyStepApprover($notifyNextStep, $ticket);
+            $this->telegramNotification->sendApprovalStatusUpdate(
+                $ticket->requester,
+                $ticket,
+                "Approved at {$approval->step_name}. Now awaiting {$notifyNextStep->step_name}."
+            );
+        } elseif ($completedAll) {
             $this->telegramNotification->sendApprovalStatusUpdate(
                 $ticket->requester,
                 $ticket,
@@ -815,46 +862,74 @@ class TicketApprovalService
      */
     public function reject(TicketApproval $approval, User $approver, string $reason): bool
     {
-        if (! $this->canUserApprove($approver, $approval)) {
+        $ticket = null;
+
+        $rejected = DB::transaction(function () use ($approval, $approver, $reason, &$ticket): bool {
+            $ticket = Ticket::where('id', $approval->ticket_id)->lockForUpdate()->first();
+            $lockedApproval = TicketApproval::where('id', $approval->id)->lockForUpdate()->first();
+
+            if (! $ticket || ! $lockedApproval) {
+                return false;
+            }
+
+            $lockedApproval->setRelation('ticket', $ticket);
+
+            if (! $this->canUserApprove($approver, $lockedApproval)) {
+                return false;
+            }
+
+            $lockedApproval->update([
+                'status' => 'rejected',
+                'approver_id' => $approver->id,
+                'comments' => $reason,
+                'actioned_at' => now(),
+            ]);
+
+            // Cancel all remaining pending approval steps so none are left orphaned
+            $ticket->approvals()
+                ->where('id', '!=', $lockedApproval->id)
+                ->where('status', 'pending')
+                ->update([
+                    'status' => 'cancelled',
+                    'comments' => "Cancelled automatically after {$lockedApproval->step_name} was rejected.",
+                    'actioned_at' => now(),
+                ]);
+
+            $ticket->update([
+                'status' => 'rejected',
+                'closed_at' => now(),
+                'cancellation_reason' => $reason,
+            ]);
+
+            TicketAuditLog::create([
+                'ticket_id' => $ticket->id,
+                'actor_id' => $approver->id,
+                'action' => 'STEP_REJECTED',
+                'old_value' => 'pending_approval',
+                'new_value' => 'rejected',
+                'metadata' => [
+                    'step_name' => $lockedApproval->step_name,
+                    'reason' => $reason,
+                ],
+            ]);
+
+            TicketMessage::create([
+                'ticket_id' => $ticket->id,
+                'sender_id' => $approver->id,
+                'visibility' => 'system_event',
+                'message_type' => 'status_change',
+                'body' => "❌ {$lockedApproval->step_name} rejected by {$approver->name}. Reason: {$reason}",
+            ]);
+
+            return true;
+        });
+
+        if (! $rejected || ! $ticket) {
             return false;
         }
 
-        $ticket = $approval->ticket;
+        $approval->refresh();
 
-        $approval->update([
-            'status' => 'rejected',
-            'approver_id' => $approver->id,
-            'comments' => $reason,
-            'actioned_at' => now(),
-        ]);
-
-        $ticket->update([
-            'status' => 'rejected',
-            'closed_at' => now(),
-            'cancellation_reason' => $reason,
-        ]);
-
-        TicketAuditLog::create([
-            'ticket_id' => $ticket->id,
-            'actor_id' => $approver->id,
-            'action' => 'STEP_REJECTED',
-            'old_value' => 'pending_approval',
-            'new_value' => 'rejected',
-            'metadata' => [
-                'step_name' => $approval->step_name,
-                'reason' => $reason,
-            ],
-        ]);
-
-        TicketMessage::create([
-            'ticket_id' => $ticket->id,
-            'sender_id' => $approver->id,
-            'visibility' => 'system_event',
-            'message_type' => 'status_change',
-            'body' => "❌ {$approval->step_name} rejected by {$approver->name}. Reason: {$reason}",
-        ]);
-
-        // Notify requester
         $this->telegramNotification->sendApprovalStatusUpdate(
             $ticket->requester,
             $ticket,
@@ -1010,30 +1085,47 @@ class TicketApprovalService
      */
     public function escalate(TicketApproval $approval, User $actor, ?string $comment = null, ?int $targetUserId = null): bool
     {
-        if (! $this->canUserApprove($actor, $approval)) {
-            return false;
-        }
+        $escalatedStep = null;
+        $ticket = null;
 
-        $ticket = $approval->ticket;
-        $department = $ticket->requester->employee?->department;
+        $escalated = DB::transaction(function () use ($approval, $actor, $comment, $targetUserId, &$escalatedStep, &$ticket): bool {
+            $ticket = Ticket::where('id', $approval->ticket_id)->lockForUpdate()->first();
+            $lockedApproval = TicketApproval::where('id', $approval->id)->lockForUpdate()->first();
 
-        // 1. Resolve Target Higher Approver
-        $targetApprover = null;
-        $stepTitle = 'Level 2: Supervisor Approval';
-        $roleName = 'department_supervisor';
-
-        if ($targetUserId) {
-            $targetApprover = User::find($targetUserId);
-            if ($targetApprover && ! $this->canEscalateTo($targetApprover, $approval, $actor)) {
+            if (! $ticket || ! $lockedApproval) {
                 return false;
             }
-            if ($targetApprover) {
+
+            $lockedApproval->setRelation('ticket', $ticket);
+
+            if (! $this->canUserApprove($actor, $lockedApproval)) {
+                return false;
+            }
+
+            // Do not allow escalating final IT Manager step backwards into business departments
+            if ($lockedApproval->role_name === 'it_manager') {
+                return false;
+            }
+
+            $department = $ticket->requester->employee?->department;
+
+            // 1. Resolve Target Higher Approver
+            $targetApprover = null;
+            $stepTitle = 'Level 2: Supervisor Approval';
+            $roleName = 'department_supervisor';
+
+            if ($targetUserId !== null) {
+                $targetApprover = User::find($targetUserId);
+                if (! $targetApprover || ! $this->canEscalateTo($targetApprover, $lockedApproval, $actor)) {
+                    return false;
+                }
+
                 $titleConfigured = false;
                 if ($department) {
                     $card = DepartmentApprover::where('department_id', $department->id)
                         ->where('user_id', $targetApprover->id)
                         ->where('is_active', true)
-                        ->when($approval->branch_id, fn ($q) => $q->where(fn ($sub) => $sub->where('branch_id', $approval->branch_id)->orWhereNull('branch_id')))
+                        ->when($lockedApproval->branch_id, fn ($q) => $q->where(fn ($sub) => $sub->where('branch_id', $lockedApproval->branch_id)->orWhereNull('branch_id')))
                         ->orderBy('level')
                         ->first();
 
@@ -1056,125 +1148,144 @@ class TicketApprovalService
                     }
                 }
             }
-        }
 
-        if (! $targetApprover && $department) {
-            $currentLevel = $this->getApprovalStepLevel($approval);
+            if (! $targetApprover && $department) {
+                $currentLevel = $this->getApprovalStepLevel($lockedApproval);
 
-            // Find active approver card at Level > currentLevel (scoped to branch first, then HQ)
-            $deptApprover = null;
-            if ($approval->branch_id) {
-                $deptApprover = DepartmentApprover::where('department_id', $department->id)
-                    ->where('branch_id', $approval->branch_id)
-                    ->where('level', '>', $currentLevel)
-                    ->where('is_active', true)
-                    ->where('user_id', '!=', $actor->id)
-                    ->where('user_id', '!=', $ticket->requester_id)
-                    ->orderBy('level', 'asc')
-                    ->first();
-            }
+                // Find active approver card at Level > currentLevel (scoped to branch first, then HQ)
+                $deptApprover = null;
+                if ($lockedApproval->branch_id) {
+                    $deptApprover = DepartmentApprover::where('department_id', $department->id)
+                        ->where('branch_id', $lockedApproval->branch_id)
+                        ->where('level', '>', $currentLevel)
+                        ->where('is_active', true)
+                        ->where('user_id', '!=', $actor->id)
+                        ->where('user_id', '!=', $ticket->requester_id)
+                        ->whereHas('user', fn ($u) => $u->where('is_active', true))
+                        ->orderBy('level', 'asc')
+                        ->first();
+                }
 
-            if (! $deptApprover) {
-                $deptApprover = DepartmentApprover::where('department_id', $department->id)
-                    ->whereNull('branch_id')
-                    ->where('level', '>', $currentLevel)
-                    ->where('is_active', true)
-                    ->where('user_id', '!=', $actor->id)
-                    ->where('user_id', '!=', $ticket->requester_id)
-                    ->orderBy('level', 'asc')
-                    ->first();
-            }
+                if (! $deptApprover) {
+                    $deptApprover = DepartmentApprover::where('department_id', $department->id)
+                        ->whereNull('branch_id')
+                        ->where('level', '>', $currentLevel)
+                        ->where('is_active', true)
+                        ->where('user_id', '!=', $actor->id)
+                        ->where('user_id', '!=', $ticket->requester_id)
+                        ->whereHas('user', fn ($u) => $u->where('is_active', true))
+                        ->orderBy('level', 'asc')
+                        ->first();
+                }
 
-            if ($deptApprover) {
-                $targetApprover = $deptApprover->user;
-                $stepTitle = $deptApprover->title ? "{$deptApprover->title} Approval" : "Level {$deptApprover->level} Approval";
-            } elseif ($department->head_user_id && $department->head_user_id !== $actor->id && $department->head_user_id !== $ticket->requester_id) {
-                $targetApprover = User::find($department->head_user_id);
-                $stepTitle = 'Department Head Approval';
-                $roleName = 'department_hod';
-            } elseif ($department->parent && $department->parent->head_user_id && $department->parent->head_user_id !== $actor->id) {
-                $targetApprover = User::find($department->parent->head_user_id);
-                $stepTitle = "Parent Department Head ({$department->parent->name}) Approval";
-                $roleName = 'department_hod';
-            } elseif ($approval->branch_id) {
-                $branch = Branch::find($approval->branch_id);
-                if ($branch && $branch->manager_user_id && $branch->manager_user_id !== $actor->id) {
-                    $targetApprover = User::find($branch->manager_user_id);
-                    $stepTitle = "Branch Manager Approval ({$branch->name})";
-                    $roleName = 'department_supervisor';
+                if ($deptApprover) {
+                    $targetApprover = $deptApprover->user;
+                    $stepTitle = $deptApprover->title ? "{$deptApprover->title} Approval" : "Level {$deptApprover->level} Approval";
+                } elseif ($department->head_user_id && $department->head_user_id !== $actor->id && $department->head_user_id !== $ticket->requester_id) {
+                    $candidate = User::where('id', $department->head_user_id)->where('is_active', true)->first();
+                    if ($candidate) {
+                        $targetApprover = $candidate;
+                        $stepTitle = 'Department Head Approval';
+                        $roleName = 'department_hod';
+                    }
+                } elseif ($department->parent && $department->parent->head_user_id && $department->parent->head_user_id !== $actor->id && $department->parent->head_user_id !== $ticket->requester_id) {
+                    $candidate = User::where('id', $department->parent->head_user_id)->where('is_active', true)->first();
+                    if ($candidate) {
+                        $targetApprover = $candidate;
+                        $stepTitle = "Parent Department Head ({$department->parent->name}) Approval";
+                        $roleName = 'department_hod';
+                    }
+                } elseif ($lockedApproval->branch_id) {
+                    $branch = Branch::find($lockedApproval->branch_id);
+                    if ($branch && $branch->manager_user_id && $branch->manager_user_id !== $actor->id && $branch->manager_user_id !== $ticket->requester_id) {
+                        $candidate = User::where('id', $branch->manager_user_id)->where('is_active', true)->first();
+                        if ($candidate) {
+                            $targetApprover = $candidate;
+                            $stepTitle = "Branch Manager Approval ({$branch->name})";
+                            $roleName = 'department_supervisor';
+                        }
+                    }
+                }
+
+                // Central Management / System Admin fallback
+                if (! $targetApprover) {
+                    $targetApprover = User::where('is_active', true)
+                        ->whereHas('roles', fn ($q) => $q->where('name', 'system_admin'))
+                        ->where('id', '!=', $actor->id)
+                        ->where('id', '!=', $ticket->requester_id)
+                        ->orderBy('id')
+                        ->first();
+                    if ($targetApprover) {
+                        $stepTitle = 'Central Management Approval';
+                        $roleName = 'department_supervisor';
+                    }
                 }
             }
 
-            // Central Management / System Admin fallback
-            if (! $targetApprover) {
-                $targetApprover = User::whereHas('roles', fn ($q) => $q->where('name', 'system_admin'))
-                    ->where('id', '!=', $actor->id)
-                    ->where('id', '!=', $ticket->requester_id)
-                    ->orderBy('id')
-                    ->first();
-                if ($targetApprover) {
-                    $stepTitle = 'Central Management Approval';
-                    $roleName = 'department_supervisor';
-                }
+            // 2. Mark current step as endorsed & escalated
+            $endorsementComment = 'Endorsed & Escalated to superior'.($comment ? ": {$comment}" : '');
+            $lockedApproval->update([
+                'status' => 'approved',
+                'approver_id' => $actor->id,
+                'comments' => $endorsementComment,
+                'actioned_at' => now(),
+            ]);
+
+            // 3. Shift subsequent steps up by 1 (e.g. IT Manager becomes step 3)
+            $subsequentSteps = $ticket->approvals()
+                ->where('step_number', '>', $lockedApproval->step_number)
+                ->orderBy('step_number', 'desc')
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($subsequentSteps as $step) {
+                $step->update(['step_number' => $step->step_number + 1]);
             }
+
+            // 4. Create the new escalated step right after current step
+            $newStepNumber = $lockedApproval->step_number + 1;
+            $escalatedStep = TicketApproval::create([
+                'ticket_id' => $ticket->id,
+                'step_number' => $newStepNumber,
+                'step_name' => $stepTitle.' (Escalated)',
+                'role_name' => $roleName,
+                'department_id' => $department?->id,
+                'branch_id' => $lockedApproval->branch_id,
+                'approver_id' => $targetApprover?->id,
+                'status' => 'pending',
+                'comments' => "Escalated from {$actor->name}".($comment ? ": {$comment}" : ''),
+            ]);
+
+            // 5. Audit Log & Ticket Chat Message
+            TicketAuditLog::create([
+                'ticket_id' => $ticket->id,
+                'actor_id' => $actor->id,
+                'action' => 'STEP_ESCALATED',
+                'old_value' => $lockedApproval->step_name,
+                'new_value' => $escalatedStep->step_name,
+                'metadata' => [
+                    'escalated_by' => $actor->name,
+                    'target_approver' => $targetApprover?->name,
+                    'comment' => $comment,
+                ],
+            ]);
+
+            TicketMessage::create([
+                'ticket_id' => $ticket->id,
+                'sender_id' => $actor->id,
+                'visibility' => 'system_event',
+                'message_type' => 'status_change',
+                'body' => "⬆️ {$lockedApproval->step_name} endorsed by {$actor->name} and escalated to ".($targetApprover ? $targetApprover->name : 'Department Supervisor').($comment ? " (Note: {$comment})" : '').'.',
+            ]);
+
+            return true;
+        });
+
+        if (! $escalated || ! $escalatedStep || ! $ticket) {
+            return false;
         }
 
-        // 2. Mark current step as endorsed & escalated
-        $endorsementComment = 'Endorsed & Escalated to superior'.($comment ? ": {$comment}" : '');
-        $approval->update([
-            'status' => 'approved',
-            'approver_id' => $actor->id,
-            'comments' => $endorsementComment,
-            'actioned_at' => now(),
-        ]);
-
-        // 3. Shift subsequent steps up by 1 (e.g. IT Manager becomes step 3)
-        $subsequentSteps = $ticket->approvals()
-            ->where('step_number', '>', $approval->step_number)
-            ->orderBy('step_number', 'desc')
-            ->get();
-
-        foreach ($subsequentSteps as $step) {
-            $step->update(['step_number' => $step->step_number + 1]);
-        }
-
-        // 4. Create the new escalated step right after current step
-        $newStepNumber = $approval->step_number + 1;
-        $escalatedStep = TicketApproval::create([
-            'ticket_id' => $ticket->id,
-            'step_number' => $newStepNumber,
-            'step_name' => $stepTitle.' (Escalated)',
-            'role_name' => $roleName,
-            'department_id' => $department?->id,
-            'branch_id' => $approval->branch_id,
-            'approver_id' => $targetApprover?->id,
-            'status' => 'pending',
-            'comments' => "Escalated from {$actor->name}".($comment ? ": {$comment}" : ''),
-        ]);
-
-        // 5. Audit Log & Ticket Chat Message
-        TicketAuditLog::create([
-            'ticket_id' => $ticket->id,
-            'actor_id' => $actor->id,
-            'action' => 'STEP_ESCALATED',
-            'old_value' => $approval->step_name,
-            'new_value' => $escalatedStep->step_name,
-            'metadata' => [
-                'escalated_by' => $actor->name,
-                'target_approver' => $targetApprover?->name,
-                'comment' => $comment,
-            ],
-        ]);
-
-        TicketMessage::create([
-            'ticket_id' => $ticket->id,
-            'sender_id' => $actor->id,
-            'visibility' => 'system_event',
-            'message_type' => 'status_change',
-            'body' => "⬆️ {$approval->step_name} endorsed by {$actor->name} and escalated to ".($targetApprover ? $targetApprover->name : 'Department Supervisor').($comment ? " (Note: {$comment})" : '').'.',
-        ]);
-
-        // 6. Notify the escalated approver
+        $approval->refresh();
         $this->notifyStepApprover($escalatedStep, $ticket);
 
         return true;
@@ -1274,10 +1385,7 @@ class TicketApprovalService
                 ->whereHas('roles', fn ($r) => $r->where('name', 'hod'))
                 ->whereDoesntHave('roles', fn ($r) => $r->where('name', 'system_admin'))
                 ->where('email', '!=', 'admin@cbvh.com.kh')
-                ->where(function ($q) use ($deptId, $branchId) {
-                    $q->whereDoesntHave('employee')
-                        ->orWhereHas('employee', fn ($e) => $e->where('department_id', $deptId)->when($branchId, fn ($b) => $b->where('branch_id', $branchId)));
-                })
+                ->whereHas('employee', fn ($e) => $e->where('department_id', $deptId)->when($branchId, fn ($b) => $b->where('branch_id', $branchId)))
                 ->pluck('id');
         }
 
@@ -1305,6 +1413,15 @@ class TicketApprovalService
         }
 
         if (! $targetUser->is_active) {
+            return false;
+        }
+
+        // Prevent circular escalation back to someone who already endorsed/approved an earlier step on this ticket
+        $alreadyActed = $approval->ticket->approvals()
+            ->where('approver_id', $targetUser->id)
+            ->where('status', 'approved')
+            ->exists();
+        if ($alreadyActed) {
             return false;
         }
 
@@ -1362,10 +1479,7 @@ class TicketApprovalService
                 ->whereHas('roles', fn ($r) => $r->where('name', 'hod'))
                 ->whereDoesntHave('roles', fn ($r) => $r->where('name', 'system_admin'))
                 ->where('email', '!=', 'admin@cbvh.com.kh')
-                ->where(function ($q) use ($deptId, $branchId) {
-                    $q->whereDoesntHave('employee')
-                        ->orWhereHas('employee', fn ($e) => $e->where('department_id', $deptId)->when($branchId, fn ($b) => $b->where('branch_id', $branchId)));
-                })
+                ->whereHas('employee', fn ($e) => $e->where('department_id', $deptId)->when($branchId, fn ($b) => $b->where('branch_id', $branchId)))
                 ->pluck('id');
         }
 
@@ -1375,10 +1489,11 @@ class TicketApprovalService
             $parentHeadId = $dept?->parent?->head_user_id;
         }
 
+        // Only include department head / branch manager if strictly higher than currentLevel
         $superiorIds = $higherCardUserIds
             ->concat($hodSuperiorIds)
-            ->when($deptHeadId, fn ($c) => $c->push($deptHeadId))
-            ->when($branchManagerId, fn ($c) => $c->push($branchManagerId))
+            ->when($deptHeadId && $currentLevel < 3, fn ($c) => $c->push($deptHeadId))
+            ->when($branchManagerId && $currentLevel < 3, fn ($c) => $c->push($branchManagerId))
             ->when($parentHeadId, fn ($c) => $c->push($parentHeadId))
             ->unique()
             ->reject(fn ($id) => $id == $currentUser->id || $id == $requesterId);
@@ -1403,39 +1518,56 @@ class TicketApprovalService
      */
     public function forward(TicketApproval $approval, User $actor, User $targetUser, ?string $comment = null): bool
     {
-        if (! $this->canUserApprove($actor, $approval)) {
+        $ticket = null;
+
+        $forwarded = DB::transaction(function () use ($approval, $actor, $targetUser, $comment, &$ticket): bool {
+            $ticket = Ticket::where('id', $approval->ticket_id)->lockForUpdate()->first();
+            $lockedApproval = TicketApproval::where('id', $approval->id)->lockForUpdate()->first();
+
+            if (! $ticket || ! $lockedApproval) {
+                return false;
+            }
+
+            $lockedApproval->setRelation('ticket', $ticket);
+
+            if (! $this->canUserApprove($actor, $lockedApproval)) {
+                return false;
+            }
+
+            if (! $this->canForwardTo($targetUser, $lockedApproval, $actor)) {
+                return false;
+            }
+
+            $lockedApproval->update([
+                'approver_id' => $targetUser->id,
+                'comments' => "Delegated by {$actor->name}".($comment ? ": {$comment}" : ''),
+            ]);
+
+            TicketAuditLog::create([
+                'ticket_id' => $ticket->id,
+                'actor_id' => $actor->id,
+                'action' => 'STEP_DELEGATED',
+                'old_value' => $actor->name,
+                'new_value' => $targetUser->name,
+                'metadata' => ['comment' => $comment],
+            ]);
+
+            TicketMessage::create([
+                'ticket_id' => $ticket->id,
+                'sender_id' => $actor->id,
+                'visibility' => 'system_event',
+                'message_type' => 'status_change',
+                'body' => "🔄 {$lockedApproval->step_name} review delegated from {$actor->name} to {$targetUser->name}".($comment ? " (Note: {$comment})" : '').'.',
+            ]);
+
+            return true;
+        });
+
+        if (! $forwarded || ! $ticket) {
             return false;
         }
 
-        if (! $this->canForwardTo($targetUser, $approval, $actor)) {
-            return false;
-        }
-
-        $ticket = $approval->ticket;
-
-        $approval->update([
-            'approver_id' => $targetUser->id,
-            'comments' => "Delegated by {$actor->name}".($comment ? ": {$comment}" : ''),
-        ]);
-
-        TicketAuditLog::create([
-            'ticket_id' => $ticket->id,
-            'actor_id' => $actor->id,
-            'action' => 'STEP_DELEGATED',
-            'old_value' => $actor->name,
-            'new_value' => $targetUser->name,
-            'metadata' => ['comment' => $comment],
-        ]);
-
-        TicketMessage::create([
-            'ticket_id' => $ticket->id,
-            'sender_id' => $actor->id,
-            'visibility' => 'system_event',
-            'message_type' => 'status_change',
-            'body' => "🔄 {$approval->step_name} review delegated from {$actor->name} to {$targetUser->name}".($comment ? " (Note: {$comment})" : '').'.',
-        ]);
-
-        // Notify new approver
+        $approval->refresh();
         $this->notifyStepApprover($approval, $ticket);
 
         return true;

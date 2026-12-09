@@ -233,9 +233,9 @@ class TmaTicketController extends Controller
                 return [
                     'id' => $m->id,
                     'sender_id' => $m->sender_id,
-                    'sender_name' => $m->sender->name,
+                    'sender_name' => $m->sender?->name ?? 'System',
                     'is_me' => $m->sender_id === Auth::id(),
-                    'is_staff' => $m->sender->isStaff(),
+                    'is_staff' => $m->sender?->isStaff() ?? false,
                     'message_type' => $m->message_type,
                     'visibility' => $m->visibility,
                     'body' => $m->body,
@@ -376,9 +376,24 @@ class TmaTicketController extends Controller
             'attachments.*' => 'nullable|file|max:25600|mimes:jpeg,jpg,png,webp,gif,bmp,heic,heif,pdf,doc,docx,xls,xlsx,txt,zip,webm,weba,ogg,oga,mp4,m4a,mp3,wav,aac',
         ]);
 
-        $category = TicketCategory::findOrFail($validated['category_id']);
-        $ticketType = $validated['ticket_type'] ?? ($category->type === 'service_request' ? 'service_request' : 'incident');
-        $effectiveBranchId = $validated['branch_id'] ?? $userBranchId;
+        $category = TicketCategory::where('id', $validated['category_id'])->where('is_active', true)->first();
+        if (! $category) {
+            return response()->json(['message' => 'The selected category is inactive or unavailable.'], 422);
+        }
+
+        // Derive ticket_type authoritatively when the category requires approval or is a service_request category
+        if ($category->requires_approval || $category->type === 'service_request') {
+            $ticketType = 'service_request';
+        } else {
+            $ticketType = $validated['ticket_type'] ?? 'incident';
+        }
+
+        // Prevent branch tampering: bind to employee's assigned branch when present, and verify active branch
+        $employeeBranchId = $user?->employee?->branch_id;
+        $effectiveBranchId = $employeeBranchId ?? ($validated['branch_id'] ?? $userBranchId);
+        if ($effectiveBranchId && ! Branch::where('id', $effectiveBranchId)->where('is_active', true)->exists()) {
+            return response()->json(['message' => 'The selected branch is inactive or unavailable.'], 422);
+        }
 
         $ticket = DB::transaction(function () use ($validated, $user, $request, $ticketType, $category, $approvalService, $effectiveBranchId) {
             $ticketCode = Ticket::generateTicketCode();
@@ -688,6 +703,8 @@ class TmaTicketController extends Controller
         DB::transaction(function () use ($ticket, $user, $validated) {
             $ticket->update([
                 'status' => 'reopened',
+                'resolved_at' => null,
+                'auto_close_deadline' => null,
             ]);
 
             TicketMessage::create([

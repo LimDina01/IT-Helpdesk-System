@@ -786,6 +786,9 @@ function tmaApp() {
         },
 
         executeLogout() {
+            this.cancelVoiceRecording();
+            window.__cbvhVoiceEngine?.stopOthers(null);
+            this.stopChatPolling();
             this.showLogoutModal = false;
             this.updateBackButton();
             if (window.Telegram?.WebApp?.HapticFeedback) {
@@ -913,9 +916,24 @@ function tmaApp() {
                 }
             })
             .then(async res => {
+                if (res.status === 403) {
+                    const data = await res.json().catch(() => ({}));
+                    this.loadingTickets = false;
+                    if (data.status === 'suspended') {
+                        this.authState = 'suspended';
+                        this.suspendedMessage = data.message || 'Your account has been suspended by an administrator.';
+                        this.activeTickets = [];
+                        this.historyTickets = [];
+                    }
+                    return;
+                }
+                if (!res.ok) {
+                    this.loadingTickets = false;
+                    return;
+                }
                 const data = await res.json();
                 this.loadingTickets = false;
-                if (res.status === 403 || data.status === 'suspended') {
+                if (data.status === 'suspended') {
                     this.authState = 'suspended';
                     this.suspendedMessage = data.message || 'Your account has been suspended by an administrator.';
                     this.activeTickets = [];
@@ -959,7 +977,7 @@ function tmaApp() {
                     return res.json().then(data => {
                         if (data.status === 'suspended') {
                             this.suspendedMessage = data.message || 'Your account has been suspended by an administrator.';
-                            this.authStatus = 'suspended';
+                            this.authState = 'suspended';
                             this.activeTicketModal = false;
                         }
                         throw new Error('Forbidden');
@@ -992,7 +1010,7 @@ function tmaApp() {
                 this.startChatPolling(id);
             })
             .catch(err => {
-                if (this.authStatus !== 'suspended') {
+                if (this.authState !== 'suspended') {
                     if (window.Telegram?.WebApp?.showAlert) {
                         window.Telegram.WebApp.showAlert('Unable to load ticket details. Please check your connection and try again.');
                     } else {
@@ -1016,9 +1034,13 @@ function tmaApp() {
                         'Cache-Control': 'no-cache'
                     }
                 })
-                .then(res => res.json())
+                .then(res => {
+                    if (!res.ok) return null;
+                    return res.json();
+                })
                 .then(data => {
-                    if (!this.activeTicketModal || !this.selectedTicket) return;
+                    if (!data || !data.ticket) return;
+                    if (!this.activeTicketModal || !this.selectedTicket || this.selectedTicket.id !== id) return;
                     const prevCount = this.messages ? this.messages.length : 0;
                     const incoming = data.messages || [];
                     const newCount = incoming.length;
@@ -1052,6 +1074,8 @@ function tmaApp() {
 
         closeTicketModal() {
             const ticketId = this.selectedTicket ? this.selectedTicket.id : null;
+            this.cancelVoiceRecording();
+            window.__cbvhVoiceEngine?.stopOthers(null);
             this.dismissKeyboard();
             this.stopChatPolling();
             this.showTicketInfo = false;
@@ -1250,8 +1274,9 @@ function tmaApp() {
                 this.cleanupRecording();
                 return;
             }
+            const targetTicketId = this.selectedTicket ? this.selectedTicket.id : null;
             const rec = this.mediaRecorder;
-            const rawMime = rec.mimeType || 'audio/webm';
+            const rawMime = rec.mimeType || this.pickAudioMime() || 'audio/webm';
             const baseMime = rawMime.split(';')[0] || 'audio/webm';
             const ext = baseMime.includes('mp4') ? 'm4a' : (baseMime.includes('ogg') ? 'ogg' : 'webm');
             rec.onstop = () => {
@@ -1259,6 +1284,9 @@ function tmaApp() {
                 this.audioChunks = [];
                 this.cleanupRecording();
                 if (blob.size < 200) return;
+                if (!targetTicketId || !this.activeTicketModal || !this.selectedTicket || this.selectedTicket.id !== targetTicketId) {
+                    return;
+                }
                 const file = new File([blob], 'voice_' + Date.now() + '.' + ext, { type: baseMime });
                 this.replyFiles.push(file);
                 if (window.Telegram?.WebApp?.HapticFeedback) {
@@ -2065,24 +2093,6 @@ function tmaApp() {
                 'cancelled': 'bg-slate-100 text-slate-400'
             };
             return map[status] || 'bg-slate-100 text-slate-700';
-        },
-
-        formatStatus(status) {
-            const map = {
-                'pending_approval': 'Pending Approval',
-                'submitted': 'Triage',
-                'clarifying': 'Needs Info',
-                'assigned': 'Assigned',
-                'in_progress': 'In Progress',
-                'blocked': 'Blocked',
-                'pending_confirmation': 'Verify Fix',
-                'resolved_confirmed': 'Completed',
-                'resolved_auto_closed': 'Auto Closed',
-                'reopened': 'Reopened',
-                'rejected': 'Rejected',
-                'cancelled': 'Cancelled'
-            };
-            return map[status] || status;
         },
 
         scrollToBottom(force = false, smooth = false) {

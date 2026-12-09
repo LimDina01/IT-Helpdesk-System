@@ -155,6 +155,7 @@
 
                 <select wire:model.live="priorityFilter" class="text-xs px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 font-medium focus:bg-white focus:ring-2 focus:ring-blue-500 shadow-2xs">
                     <option value="">All Priorities</option>
+                    <option value="critical_high">Critical &amp; High</option>
                     <option value="critical">Critical</option>
                     <option value="high">High</option>
                     <option value="medium">Medium</option>

@@ -47,6 +47,7 @@
              return '';
          },
          async startVoiceRecording() {
+             if (this.isRecording || this.recordingStream) return;
              this.recordingError = '';
              if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
                  this.recordingError = 'Voice recording is not supported in this browser (HTTPS required).';
@@ -56,6 +57,7 @@
                  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
                  this.recordingStream = stream;
                  const mime = this.pickAudioMime();
+                 this.selectedMime = mime;
                  const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
                  this.audioChunks = [];
                  recorder.ondataavailable = (e) => {
@@ -101,7 +103,7 @@
                  return;
              }
              const rec = this.mediaRecorder;
-             const rawMime = rec.mimeType || 'audio/webm';
+             const rawMime = rec.mimeType || this.selectedMime || 'audio/webm';
              const baseMime = rawMime.split(';')[0] || 'audio/webm';
              const ext = baseMime.includes('mp4') ? 'm4a' : (baseMime.includes('ogg') ? 'ogg' : 'webm');
              rec.onstop = () => {
@@ -117,6 +119,10 @@
                  });
              };
              rec.stop();
+         },
+         destroy() {
+             this.cancelVoiceRecording();
+             window.__cbvhVoiceEngine?.stopOthers(null);
          }
      }"
      x-init="scrollToBottom()"

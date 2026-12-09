@@ -761,6 +761,15 @@ class PortalAssetController extends Controller
                 'Notes',
             ]);
 
+            $safeCsv = static function ($value): string {
+                $str = (string) ($value ?? '');
+                if ($str !== '' && in_array($str[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+                    return "'".$str;
+                }
+
+                return $str;
+            };
+
             foreach ($assets as $asset) {
                 $specsSummary = ! empty($asset->specs)
                     ? implode(' | ', array_map(fn ($k, $v) => strtoupper($k).': '.$v, array_keys($asset->specs), $asset->specs))
@@ -781,7 +790,7 @@ class PortalAssetController extends Controller
                     $eolStatus = $asset->isPastEol() ? 'Past EOL (Obsolete / Retirement Target)' : 'Normal ('.(int) ceil(now()->diffInDays($asset->eol_date)).'d left)';
                 }
 
-                fputcsv($handle, [
+                fputcsv($handle, array_map($safeCsv, [
                     $asset->asset_tag,
                     $asset->name,
                     $asset->category?->name ?? 'General',
@@ -806,7 +815,7 @@ class PortalAssetController extends Controller
                     $asset->vendor_supplier ?: 'N/A',
                     $asset->tickets->count(),
                     $asset->notes ?: '',
-                ]);
+                ]));
             }
 
             fclose($handle);

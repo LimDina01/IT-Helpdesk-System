@@ -822,7 +822,7 @@ class PortalAdminController extends Controller
         $branchSearch = trim((string) $request->input('branch_search', ''));
 
         $deptQuery = Department::with(['head', 'employees', 'parent', 'children.head'])
-            ->withCount('employees');
+            ->withCount(['employees', 'children']);
 
         if ($deptSearch !== '') {
             $deptQuery->where(function ($q) use ($deptSearch) {

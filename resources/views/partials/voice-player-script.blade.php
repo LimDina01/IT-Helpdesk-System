@@ -79,13 +79,15 @@ if (!window.cbvhVoicePlayer) {
 
                 this.loadingAudio = true;
                 this.loadPromise = fetch(this.srcUrl, { credentials: 'same-origin' })
-                    .then(res => {
+                    .then(async res => {
                         if (!res.ok) throw new Error('HTTP ' + res.status);
-                        return res.arrayBuffer();
+                        const contentType = res.headers.get('content-type') || 'audio/mp4';
+                        const buf = await res.arrayBuffer();
+                        return { buf, contentType };
                     })
-                    .then(async buf => {
-                        const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-                        const decoderCtx = OAC ? new OAC(1, 1, 44100) : window.__cbvhVoiceEngine.getContext();
+                    .then(async ({ buf, contentType }) => {
+                        // Reuse the single shared AudioContext to avoid hitting iOS Safari's AudioContext limit
+                        const decoderCtx = window.__cbvhVoiceEngine.getContext();
                         if (decoderCtx) {
                             try {
                                 const decoded = await decoderCtx.decodeAudioData(buf.slice(0));
@@ -100,7 +102,7 @@ if (!window.cbvhVoicePlayer) {
                             }
                         }
 
-                        const blob = new Blob([buf]);
+                        const blob = new Blob([buf], { type: contentType });
                         this.fallbackBlobUrl = URL.createObjectURL(blob);
                         const a = this.$refs.audio;
                         if (a) {

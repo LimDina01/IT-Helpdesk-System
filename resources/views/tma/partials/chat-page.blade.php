@@ -684,7 +684,8 @@
                         <div x-show="!(isReplyFocused || (replyText && replyText.trim().length > 0)) || leftToolsExpanded"
                              class="flex items-end space-x-1 shrink-0">
                             <!-- Photo Gallery Button (Crisp Native iOS Camera Icon) -->
-                            <label class="cursor-pointer text-blue-600 hover:text-blue-700 active:scale-95 w-9 h-9 rounded-full hover:bg-blue-50 active:bg-blue-100 transition shrink-0 flex items-center justify-center mb-0.5"
+                            <label @mousedown.prevent
+                                   class="cursor-pointer text-blue-600 hover:text-blue-700 active:scale-95 w-9 h-9 rounded-full hover:bg-blue-50 active:bg-blue-100 transition shrink-0 flex items-center justify-center mb-0.5"
                                    :title="t('photo_gallery')">
                                 <svg width="22" height="22" class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
@@ -694,7 +695,8 @@
                             </label>
 
                             <!-- Document / File Button (Refined Paperclip Icon) -->
-                            <label class="cursor-pointer text-slate-500 hover:text-blue-600 active:scale-95 w-9 h-9 rounded-full hover:bg-slate-100 active:bg-slate-200 transition shrink-0 flex items-center justify-center mb-0.5"
+                            <label @mousedown.prevent
+                                   class="cursor-pointer text-slate-500 hover:text-blue-600 active:scale-95 w-9 h-9 rounded-full hover:bg-slate-100 active:bg-slate-200 transition shrink-0 flex items-center justify-center mb-0.5"
                                    :title="t('document_file')">
                                 <svg width="22" height="22" class="w-5 h-5 text-slate-500 hover:text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
@@ -704,6 +706,7 @@
 
                             <!-- Voice Record Mic Button (Left group, rightmost next to input) -->
                             <button type="button"
+                                    @mousedown.prevent
                                     @click="startVoiceRecording()"
                                     :disabled="sendingReply"
                                     class="w-9 h-9 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/80 active:scale-95 disabled:opacity-35 transition flex items-center justify-center shrink-0 mb-0.5"
@@ -718,7 +721,7 @@
                         <textarea id="chatTextInput" x-model="replyText" :placeholder="t('type_message')"
                                   rows="1"
                                   @focus="isReplyFocused = true; leftToolsExpanded = false"
-                                  @blur="isReplyFocused = false; leftToolsExpanded = false"
+                                  @blur="isReplyFocused = false"
                                   @input="leftToolsExpanded = false; autoResizeChatInput($el)"
                                   @keydown.enter="handleChatEnter($event)"
                                   class="tma-textarea flex-1 bg-slate-100 hover:bg-slate-50 focus:bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 rounded-3xl px-4 py-2 text-xs text-slate-900 font-medium placeholder:text-slate-400 focus:outline-none transition shadow-inner resize-none max-h-28 overflow-y-auto leading-normal"

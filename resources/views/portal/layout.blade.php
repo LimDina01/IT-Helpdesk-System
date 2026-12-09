@@ -183,6 +183,18 @@
         </div>
     @endif
 
+    @if(session('error'))
+        <div class="max-w-7xl 2xl:max-w-screen-2xl mx-auto px-4 sm:px-6 mt-4">
+            <div class="bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 rounded-xl text-xs font-semibold flex items-center justify-between shadow-xs">
+                <div class="flex items-center space-x-2">
+                    <span>⚠️</span>
+                    <span>{{ session('error') }}</span>
+                </div>
+                <button type="button" onclick="this.parentElement.remove()" class="text-rose-500 hover:text-rose-800 font-bold">&times;</button>
+            </div>
+        </div>
+    @endif
+
     @if($errors->any())
         <div class="max-w-7xl 2xl:max-w-screen-2xl mx-auto px-4 sm:px-6 mt-4">
             <div class="bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 rounded-xl text-xs font-semibold shadow-xs space-y-1">
