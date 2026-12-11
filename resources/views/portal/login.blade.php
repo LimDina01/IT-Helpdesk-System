@@ -85,8 +85,7 @@
             </button>
         </form>
 
-        @if(app()->environment('local', 'testing'))
-        <!-- Quick 1-Click Demo Accounts (Local/Testing Only) -->
+        <!-- Quick 1-Click Demo Accounts -->
         <div class="pt-4 border-t border-slate-100 space-y-2">
             <div class="flex items-center justify-between">
                 <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Quick Sample Login (1-Click)</span>
@@ -111,7 +110,6 @@
                 </button>
             </div>
         </div>
-        @endif
     </div>
 
     <!-- Switcher to TMA -->
@@ -123,7 +121,6 @@
 
 </div>
 
-@if(app()->environment('local', 'testing'))
 <script>
 function fillCreds(email) {
     document.getElementById('emailInput').value = email;
@@ -131,7 +128,6 @@ function fillCreds(email) {
     document.getElementById('loginForm').submit();
 }
 </script>
-@endif
 
 </body>
 </html>
